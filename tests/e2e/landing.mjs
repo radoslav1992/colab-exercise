@@ -1,12 +1,27 @@
 /**
  * End-to-end tests of the landing page ("/"): a document of its own that loads none of the app,
- * shows the account controls that fit the deployment and the visitor, and leads into the app.
+ * shows the account controls that fit the deployment and the visitor, and leads into the lessons
+ * and the app.
  * They run where the tests of accounts run (the real Worker under `wrangler dev`, or the Node
  * server), and once more against a site without accounts.
  */
 import { assert, assertEqual, assertExcludes, assertIncludes } from './helpers.mjs'
 
 const SECRET_KEY = 'notebook-lab:session-secret'
+
+/** The lessons of the landing page, in order: the text of each link and where it leads. */
+const LESSONS = [
+  ['Text becomes tokens', 'tokens'],
+  ['A model that counts', 'counting-next-words'],
+  ['Scores to probabilities', 'softmax'],
+  ['Temperature', 'temperature'],
+  ['Choosing the next word', 'sampling'],
+  ['Words as vectors', 'word-vectors'],
+  ['Nearest words', 'nearest-words'],
+  ['From ids to vectors', 'embedding-table'],
+  ['Attention, one word at a time', 'attention-weights'],
+  ['Self-attention', 'self-attention'],
+]
 
 /** The five topics of the landing page and the sample notebook each one opens, and the note that says where to start. */
 const TOPICS = [
@@ -61,14 +76,14 @@ export function register(suite, env) {
     assertExcludes(html, 'rel="canonical"', 'no canonical address: the domain is not known')
     assert(!/(?:href|src|content)="https?:\/\//.test(html), 'no absolute addresses')
     assertEqual((html.match(/<h1[\s>]/g) ?? []).length, 1, 'exactly one h1')
-    for (const part of ['<title>Notebook Lab: course notebooks for AI that run in the browser</title>', 'name="description"', 'property="og:title"', 'property="og:description"', 'Try a notebook', 'What students can run', 'How it works for a teacher', 'Plain facts', 'Got a join code?', 'No analytics, no tracking.']) {
+    for (const part of ['<title>Notebook Lab: learn how AI works by building it, in your browser</title>', 'name="description"', 'property="og:title"', 'property="og:description"', 'Start the first lesson', 'The lessons', 'Go further: full notebooks with real models', 'How it works for a teacher', 'Plain facts', 'Got a join code?', 'No analytics, no tracking.']) {
       assertIncludes(html, part, 'the content is in the HTML')
     }
     assertExcludes(html, '<!-- doodle:', 'every doodle was written into the page when it was built')
     assert((html.match(/<svg /g) ?? []).length >= 20, 'the doodles are inline SVG')
     assertEqual(await page.locator('h1').count(), 1, 'one h1 on the page')
     assertEqual(await page.locator('svg.doodle:not([aria-hidden=true])').count(), 0, 'doodles are decoration: hidden from screen readers')
-    for (const path of ['/playground', '/courses']) assertIncludes(await (await ctx.request.get(`${base}${path}`)).text(), 'name="robots" content="noindex"', `${path} stays out of search engines`)
+    for (const path of ['/playground', '/courses', '/learn', '/lesson/tokens']) assertIncludes(await (await ctx.request.get(`${base}${path}`)).text(), 'name="robots" content="noindex"', `${path} stays out of search engines`)
     assertEqual((await ctx.request.get(`${base}/app`)).status(), 404, 'the app document has no address of its own')
 
     // Fonts: Fraunces and Caveat, from this site only.
@@ -130,7 +145,7 @@ export function register(suite, env) {
             return { text: node.textContent, inside, covers: overlap > 0.12 * box.width * box.height }
           })
         })
-        assertEqual(notes.map((note) => note.text), ['Python, right in the tab', 'the model runs on your graphics card', 'checks say when you got it'], 'three notes')
+        assertEqual(notes.map((note) => note.text), ['Python, right in the tab', 'you write the code', 'every step is checked'], 'three notes')
         assert(notes.every((note) => note.inside && !note.covers), `${width} px ${scheme}: the notes sit around the notebook (${JSON.stringify(notes)})`)
         assertEqual(problems, [], 'console problems')
         if (env.screenshotDir) {
@@ -152,21 +167,51 @@ export function register(suite, env) {
     assert(r + g + b < 150, 'the paper is dark')
     await page.reload()
     assertEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the choice is applied before the page is drawn again')
-    await page.getByRole('link', { name: 'Try a notebook' }).click()
-    await page.waitForSelector('.cell')
+    await page.getByRole('link', { name: 'Start the first lesson' }).click()
+    await page.waitForSelector('.lesson-page .step')
     assertEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app has the same theme')
     await page.getByRole('button', { name: 'Switch to the light theme' }).waitFor()
     await ctx.close()
   })
 
-  suite.test('landing: "Try a notebook" and every topic open the right notebook in the playground', async () => {
+  suite.test('landing: the calls and every lesson lead into the course', async () => {
+    const ctx = await context()
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    await page.goto(`${base}/`)
+    assertEqual(await page.locator('.track ol a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), LESSONS.map(([title, slug]) => [title, `/lesson/${slug}`]), 'the lessons, in order')
+    // The numbers run on from one track to the next: 1 to 10.
+    assertEqual(await page.locator('.track ol').evaluateAll((lists) => lists.map((list) => [list.start, list.children.length])), [[1, 5], [6, 3], [9, 2]], 'the lists are numbered through')
+    assertEqual(await page.locator('.track > svg.doodle').count(), 3, 'every track has a drawing')
+    await page.getByRole('link', { name: 'Start the first lesson' }).click()
+    await page.waitForURL(`${base}/lesson/tokens`)
+    await page.getByRole('heading', { level: 1, name: 'Text becomes tokens' }).waitFor()
+    for (const name of ['All lessons', 'See all lessons']) {
+      await page.goto(`${base}/`)
+      await page.getByRole('link', { name, exact: true }).click()
+      await page.waitForURL(`${base}/learn`)
+      await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
+    }
+    // The map in the app lists the same lessons under the same names.
+    assertEqual(await page.locator('.lesson-card h3 a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), LESSONS.map(([title, slug]) => [title, `/lesson/${slug}`]), 'the course map has the same lessons')
+    for (const [title, slug] of [LESSONS[2], LESSONS[9]]) {
+      await page.goto(`${base}/`)
+      await page.locator('.track').getByRole('link', { name: title, exact: true }).click()
+      await page.waitForURL(`${base}/lesson/${slug}`)
+      await page.getByRole('heading', { level: 1, name: title }).waitFor()
+    }
+    assertEqual(problems, [], 'console problems')
+    await ctx.close()
+  })
+
+  suite.test('landing: "Playground" and every topic open the right notebook in the playground', async () => {
     const ctx = await context()
     const page = await ctx.newPage()
     const problems = watch(page)
     await page.goto(`${base}/`)
     assertEqual(await page.locator('.topic h3 a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), TOPICS.map(([, file]) => `/playground?sample=${file.replace('.ipynb', '')}`), 'the topics link to their notebooks')
     assertEqual(await page.locator('.topic:not(.topic-first) > svg.doodle').count(), 5, 'five topics have a drawing')
-    await page.getByRole('link', { name: 'Try a notebook' }).click()
+    await page.locator('.site-nav').getByRole('link', { name: 'Playground' }).click()
     await page.waitForURL(`${base}/playground`)
     await page.waitForFunction(() => document.title.startsWith('00-check-your-setup.ipynb'))
     for (const [title, file] of TOPICS) {
@@ -196,11 +241,11 @@ export function register(suite, env) {
     const problems = watch(page)
     await page.goto(`${base}/`)
     await settled(page)
-    assertEqual(await accountControls(page), ['Sign in', 'Create a teacher account', 'Create a teacher account', 'Create an account', 'Sign in'], 'the controls of a visitor')
+    assertEqual(await accountControls(page), ['Sign in', 'Create a teacher account', 'Create an account', 'Sign in'], 'the controls of a visitor')
     assert(await page.locator('section.join').isVisible(), '"Got a join code?" shows')
 
     // "Create a teacher account": the dialog opens over the page it leads to, with "teacher" chosen.
-    await page.locator('.hero').getByRole('link', { name: 'Create a teacher account' }).click()
+    await page.locator('#teachers').getByRole('link', { name: 'Create a teacher account' }).click()
     const dialog = page.locator('dialog[open]')
     await dialog.getByRole('heading', { name: 'Create an account' }).waitFor()
     assertEqual(new URL(page.url()).pathname + new URL(page.url()).search, '/courses', 'the request is taken out of the address')
@@ -229,7 +274,7 @@ export function register(suite, env) {
     // Signed in, the landing page offers "My courses" and nothing else. It only looks whether a session secret is there.
     await page.goto(`${base}/`)
     await settled(page)
-    assertEqual(await accountControls(page), ['My courses', 'My courses', 'My courses'], 'the controls of somebody who is signed in')
+    assertEqual(await accountControls(page), ['My courses', 'My courses'], 'the controls of somebody who is signed in')
     assert(typeof (await page.evaluate((key) => localStorage.getItem(key), SECRET_KEY)) === 'string', 'the session secret is still where the app keeps it')
     await page.locator('.site-tools').getByRole('link', { name: 'My courses' }).click()
     await page.getByRole('heading', { name: 'My courses' }).waitFor()
@@ -312,12 +357,15 @@ export function register(suite, env) {
       [
         'Skip to the content',
         'Notebook Lab',
+        'Learn',
         'Playground',
         'For teachers',
         'Sign in',
         'Dark',
-        'Try a notebook',
-        'Create a teacher account',
+        'Start the first lesson',
+        'All lessons',
+        ...LESSONS.map(([title]) => title),
+        'See all lessons',
         '01 Speech to text',
         '02 Text to speech',
         '03 A language model, one token at a time',
@@ -328,6 +376,7 @@ export function register(suite, env) {
         'Create an account',
         'Sign in',
         'Privacy',
+        'Learn',
         'Playground',
       ],
       'tab order',
@@ -345,7 +394,7 @@ export function register(suite, env) {
 
 /** A copy of the site without accounts: a deployment without a database, or files on a host without the API. */
 export function registerWithoutAccounts(suite, env, site) {
-  suite.test(`landing without accounts (${site.what}): no account control anywhere, and "Try a notebook" works`, async () => {
+  suite.test(`landing without accounts (${site.what}): no account control anywhere, and the lessons and the playground work`, async () => {
     const ctx = await env.browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
     // Even a browser that still holds a session secret from another time is offered nothing that cannot work.
     await ctx.addInitScript((key) => localStorage.setItem(key, 'left-over'), SECRET_KEY)
@@ -356,13 +405,21 @@ export function registerWithoutAccounts(suite, env, site) {
     assertEqual(await accountControls(page), [], 'no sign-in, sign-up or "My courses" control')
     assertEqual(await page.getByRole('link', { name: /Sign in|Create an? .*account|My courses/ }).count(), 0, 'none that a screen reader finds either')
     assert(!(await page.locator('section.join').isVisible()), '"Got a join code?" is not shown where nobody can join')
-    assert(await page.getByRole('link', { name: 'Try a notebook' }).isVisible(), 'the playground is offered')
+    assert(await page.getByRole('link', { name: 'Start the first lesson' }).isVisible(), 'the lessons are offered')
     assert(await page.getByRole('heading', { name: 'How it works for a teacher' }).isVisible(), 'the page still says what the product does')
     assertEqual(problems.filter((line) => !site.expected.some((pattern) => pattern.test(line))), [], 'console problems')
-    await page.getByRole('link', { name: 'Try a notebook' }).click()
+    await page.locator('.site-nav').getByRole('link', { name: 'Playground' }).click()
     await page.waitForSelector('.cell')
     assertEqual(new URL(page.url()).pathname, '/playground', 'the playground')
     assertEqual(await page.locator('.site-tools').getByRole('button', { name: 'Sign in' }).count(), 0, 'no sign-in button there either')
+    // The lessons need no account: the map and a lesson open, and neither offers an account that cannot be made.
+    await page.goto(`${site.url}/learn`)
+    await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
+    assertEqual(await page.locator('.lesson-save-note').innerText(), 'Your progress is saved in this browser.', 'where progress is kept, without the offer of an account')
+    await page.locator('.lesson-card').getByRole('link', { name: 'Text becomes tokens' }).click()
+    await page.waitForSelector('.lesson-page .step')
+    assertEqual(new URL(page.url()).pathname, '/lesson/tokens', 'the first lesson')
+    assertEqual(await page.getByRole('button', { name: /Sign in|Create a free account/ }).count(), 0, 'no account is offered in a lesson either')
     await ctx.close()
   })
 }

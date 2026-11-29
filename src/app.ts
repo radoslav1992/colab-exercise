@@ -75,7 +75,7 @@ export class App {
     this.banner.setAttribute('role', 'status')
     this.banner.hidden = true
     this.host.tabIndex = -1
-    const footer = el('footer', { class: 'site-footer' }, [link({ view: 'privacy' }, 'Privacy'), el('span', {}, ['Notebook Lab runs notebooks in your browser. No analytics, no tracking.'])])
+    const footer = el('footer', { class: 'site-footer' }, [link({ view: 'privacy' }, 'Privacy'), el('span', {}, ['Notebook Lab runs Python in your browser. No analytics, no tracking.'])])
     this.root.append(skip, header, this.banner, this.host, footer)
     this.renderHeader()
   }

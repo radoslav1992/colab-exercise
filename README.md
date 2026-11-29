@@ -1,23 +1,28 @@
-# Notebook Lab: course notebooks that run in the student's browser
+# Notebook Lab: learn how AI works by building it, in the browser
 
-Notebook Lab is a site for a university NLP/AI course (speech to text, text to speech, language models, the transformer, diffusion). A teacher sets an assignment as an ordinary `.ipynb` notebook, students do it **in the browser** and submit, and the teacher sees and grades the submissions.
+Notebook Lab teaches how AI works in two ways.
 
-Python runs in the student's tab, models run on the student's own graphics card, and the server only stores data: accounts, courses, notebooks, submissions and grades. It never runs anybody's code.
+- **Lessons anybody can take on their own** (`/learn`). Short interactive lessons in real Python: the learner writes the tokenizer, the softmax, the sampling and the attention a few lines at a time, and every step is checked as they go. Free, no account needed. Ten lessons so far.
+- **Notebooks for a course.** A teacher sets an assignment as an ordinary `.ipynb` notebook (speech to text, text to speech, language models, the transformer, diffusion), students do it **in the browser** and submit, and the teacher sees and grades the submissions.
 
-**Status.** The notebook engine was the first stage (the "prototype"); this stage adds accounts, courses, assignments and submissions. Everything described here was tested where it was built, including the API on a local copy of the Cloudflare runtime, but the site has **not been deployed yet** and the model paths have **not been run on a real laptop** yet. Both lists are below: [deployment](#deployment-for-the-owner) and the [laptop checklist](#test-checklist-for-a-real-laptop).
+Python runs in the learner's tab, models run on the learner's own graphics card, and the server only stores data: accounts, progress in the lessons, courses, notebooks, submissions and grades. It never runs anybody's code.
+
+**Status.** The notebook engine was the first stage (the "prototype"); the second added accounts, courses, assignments and submissions; this one adds the lessons ([what they are](#the-lessons), [what is still to come](#next-steps)). Everything described here was tested where it was built, including the API on a local copy of the Cloudflare runtime, but the site has **not been deployed yet** and the model paths have **not been run on a real laptop** yet. Both lists are below: [deployment](#deployment-for-the-owner) and the [laptop checklist](#test-checklist-for-a-real-laptop).
 
 ## What it is
 
+- **Lessons** at `/learn` and `/lesson/<name>`. A lesson is an introduction and four to six steps. A step explains one idea and has a few lines of Python with a gap (`...`) to fill in. "Run" (or Shift+Enter) runs the code in the tab and then checks it. A wrong answer gets a sentence that says what is off, not a stack trace; a mistake that stops Python shows the traceback. Each step has hints, one at a time, and the answer on request. A step that passes is done and the next one appears; after the last one comes a recap and the next lesson. The map at `/learn` shows the three tracks, what is done and where to continue. Progress (the steps done and the code typed) is kept in the browser, so a reload or a closed tab loses nothing ([the lessons](#the-lessons)).
 - **A notebook page.** Code cells (CodeMirror 6, Python highlighting) and Markdown cells (with formulas). Run a cell with Shift+Enter or Ctrl+Enter, run all, add, delete, move and convert cells, clear outputs, restart. Outputs stream while a cell runs: text, errors with tracebacks, the value of the last line, HTML, images, audio players, tables.
 - **Real `.ipynb` files.** Open one from disk (button or drag and drop), download it again as nbformat 4.5. Cell ids, tags, unknown metadata, attachments and outputs survive the round trip, so the files open in Jupyter and Colab.
 - **Python in a Web Worker** (Pyodide). A long computation never freezes the page; "Restart" terminates the worker and starts a new one.
 - **`lab`**, a small Python package that connects notebooks to what only the browser can do: models on the graphics card through Transformers.js, audio decoding and recording, rich outputs, and models hosted by Hugging Face with the student's own token.
 - **Check cells.** A code cell with the tag `check` shows *Check passed* or *Check failed* after it runs, and the page counts them.
 - **The playground** at `/playground`. Without an account the app is the notebook page with six sample notebooks, saved in the browser only. On a deployment without a database this is all there is of the app. `/playground?sample=03-llm-tokens-and-sampling` opens one of the samples (the name is checked against the list).
-- **A landing page** at `/`: what the product is, the five topics with a link to each sample notebook, how it works for a teacher, plain facts and the limits. It is a document of its own with its content in the HTML, readable without JavaScript, and it loads none of the app ([the landing page and the look](#the-landing-page-and-the-look)).
+- **A landing page** at `/`: what the product is, the ten lessons by track with a link to each, the six sample notebooks, how it works for a teacher, plain facts and the limits. It is a document of its own with its content in the HTML, readable without JavaScript, and it loads none of the app ([the landing page and the look](#the-landing-page-and-the-look)).
 
 With an account:
 
+- **Progress that follows you.** The progress in the lessons is saved to the account and merged with what other devices saved, so a lesson started on one computer continues on another. What somebody did before signing up joins their new account. Signing out takes the progress out of the browser.
 - **Accounts.** Email, password and name; a role chosen at sign-up (teacher or student) that only decides which part of "My courses" comes first. Sign in and out, change name and password, delete the account, reset a forgotten password. No email verification.
 - **Courses.** A teacher creates a course and gets a join code (8 characters without look-alikes such as 0/O and 1/I/L). The code can be replaced and joining switched off. The teacher sees the roster (name, email, date joined), can remove a student, archive or delete the course. A student joins with the code and can leave. Anybody can teach some courses and be a student in others: what a person may do is decided per course, never by the role.
 - **Assignments.** Made from a notebook: an uploaded `.ipynb`, a sample, the notebook open in the playground, or an empty one. Title, instructions (Markdown, sanitized), due date and time (stored as UTC, shown in local time), points. States: *draft* (invisible to students), *published*, *closed* (no more submissions; can be opened again). The starter can be edited in the normal editor before publishing; replacing it afterwards reaches only students who have not opened the assignment yet. Students only ever receive the starter.
@@ -51,14 +56,14 @@ Checks:
 
 ```sh
 npm run typecheck
-npm test             # vitest: unit tests, the API against SQLite, lab against real Pyodide; then the notebooks under CPython
+npm test             # vitest: unit tests, the API against SQLite, lab against real Pyodide; then the notebooks and every step of every lesson under CPython
 npm run test:e2e     # the app in Chromium; needs Playwright, see tests/e2e/helpers.mjs
 npm run build        # the site, in dist/
 npx wrangler deploy --dry-run   # bundles the Worker and lists the bindings; uploads nothing
 npm run doodles      # draw the doodles again (src/doodles/*.svg, public/favicon.svg); only needed after changing scripts/doodles.mjs
 ```
 
-`npm run test:e2e` builds a second bundle (`dist-e2e/`) that needs no internet. The notebook tests run against a Node server (the build folder served like Cloudflare serves it, plus the API on SQLite in memory). The tests of the landing page, accounts and courses run against the real Worker under `wrangler dev` with a local D1 database, whose schema is applied by `wrangler d1 migrations apply`; if `wrangler dev` cannot start, they fall back to the Node server and say so. `E2E_SUITE=accounts` or `E2E_SUITE=notebooks` runs one half, `SCREENSHOT_DIR=…` saves screenshots.
+`npm run test:e2e` builds a second bundle (`dist-e2e/`) that needs no internet. The notebook tests run against a Node server (the build folder served like Cloudflare serves it, plus the API on SQLite in memory). The tests of the landing page, accounts and courses, and of lesson progress in an account, run against the real Worker under `wrangler dev` with a local D1 database, whose schema is applied by `wrangler d1 migrations apply`; if `wrangler dev` cannot start, they fall back to the Node server and say so. The lessons themselves run against the Node server, the first two from start to finish (they are plain Python; the offline bundle has no NumPy). `E2E_SUITE=accounts` or `E2E_SUITE=notebooks` runs one half, `SCREENSHOT_DIR=…` saves screenshots.
 
 ## Deployment, for the owner
 
@@ -66,13 +71,13 @@ The D1 database exists already, with the schema applied and no data: `colab-exer
 
 1. **Fill in the two placeholders** in `wrangler.jsonc` under `vars`: `CONTROLLER_NAME` (who is responsible for the data: you, or the university) and `CONTROLLER_CONTACT` (an email address for questions about data). They appear on the privacy page and in the "forgot password" dialog. While they are empty the privacy page shows a marked "NOT SET" notice. Nothing in the repository invents them.
 2. **Read the privacy text** (`src/legal.ts`, shown at `/privacy`) and change what does not fit your situation. It describes what the code does; whether it is sufficient for your university is your call.
-3. **The schema is already applied** (26 November 2026): `migrations/0001_init.sql` is in the database and recorded in its `d1_migrations` table, so `npm run db:migrate:remote` (that is `wrangler d1 migrations apply colab-exercise --remote`) reports nothing to do. Later migrations are applied with that command, after `npx wrangler login`.
+3. **Apply the new migration.** `migrations/0001_init.sql` is in the database already (applied on 26 November 2026 and recorded in its `d1_migrations` table). `migrations/0002_lesson_progress.sql`, the table for progress in the lessons, is **not applied yet**: run `npm run db:migrate:remote` (that is `wrangler d1 migrations apply colab-exercise --remote`, after `npx wrangler login`). It adds one table and changes nothing that exists. Until it is applied the lessons work, but progress stays in the browser: saving it to an account fails, and the line under the map says that it is saved in this browser.
 4. **Deploy:** `npm run deploy` (wrangler builds the site first). The deployment changes from "static files only" to "static files plus a Worker for `/api/*`", and creates the daily cron trigger.
-5. **Check:** open the site: the landing page shows "Sign in" next to the theme button, and "Create a teacher account" under the headline. Create a teacher account, a course and an assignment; in a private window create a student account, join with the code, submit. Then go through the [laptop checklist](#test-checklist-for-a-real-laptop).
+5. **Check:** open the site: the landing page shows "Sign in" next to the theme button, and "Create a teacher account" under "How it works for a teacher". Do the first lesson ("Start the first lesson"), then the third, which is the first that needs NumPy. Create a teacher account, a course and an assignment; in a private window create a student account, join with the code, submit. Then go through the [laptop checklist](#test-checklist-for-a-real-laptop).
 6. **Password resets.** Without an email binding, "Forgot your password?" tells people to write to `CONTROLLER_CONTACT`. You then run `npm run reset-link -- their@address --base=https://<the site>` and send them the link it prints (it works once, for 24 hours; send it only to the address of the account).
 7. **Optional: reset emails.** Needs a domain set up for Email Sending in the Cloudflare account. Then uncomment `send_email` in `wrangler.jsonc`, set `APP_URL` and `MAIL_FROM` under `vars`, and deploy again. This path has not been tested against the real email service.
 
-Pull-request previews do not get the database (on purpose: a preview must never touch real accounts). There the API answers 503, the landing page shows no sign-in or sign-up control, and the app is the playground only.
+Pull-request previews do not get the database (on purpose: a preview must never touch real accounts). There the API answers 503, the landing page shows no sign-in or sign-up control, and the app is the lessons and the playground, with progress kept in the browser.
 
 Not known from here, to check once: whether your Workers plan's CPU limit is enough. Signing in hashes the password with PBKDF2 (100,000 iterations) and a save parses up to 1 MB of JSON; both are small, but the free plan allows only 10 ms of CPU per request. If sign-in or saving fails with a CPU error in the Worker logs, the Workers Paid plan is the fix.
 
@@ -83,19 +88,20 @@ Not known from here, to check once: whether your Workers plan's CPU limit is eno
  ──────────────────────────────────────────────────────         ─────────────────────────────────
  Page (main thread)                 Web Worker "python"          static assets (dist/, _headers)
  src/app.ts      header, views      src/runtime/worker.ts        index.html, playground.html, ...
- src/views/*     notebook, course,    starts Pyodide,
-                 assignment, ...      runs cells                 Worker (worker/index.ts): /api/*
+ src/views/*     notebook, lesson,    starts Pyodide,
+                 course, ...          runs cells and steps       Worker (worker/index.ts): /api/*
  src/api.ts      talks to /api  ───────────────────────────────►   server/app.ts   the API (Hono)
- src/sync.ts     autosave           python/lab/*.py              D1 (migrations/0001_init.sql)
- src/notebook/*  .ipynb, Markdown,  src/runtime/bridge.ts        cron: server/sweep.ts, once a day
-                 sanitizer            Transformers.js, ...
+ src/sync.ts     autosave           python/lab/*.py              D1 (migrations/*.sql)
+ src/learn/*     lessons, progress  src/runtime/bridge.ts        cron: server/sweep.ts, once a day
+ src/notebook/*  .ipynb, Markdown,    Transformers.js, ...
+                 sanitizer
  src/runtime/host.ts  page-only services for the worker:
    audio, the token dialog, requests to Hugging Face
 ```
 
 No UI framework: the pages are built with a few DOM helpers (`src/ui/dom.ts`). Messages between page and worker are listed in `src/runtime/protocol.ts`.
 
-**Addresses.** `/` is the landing page. Every view of the app has its own address: `/playground`, `/courses`, `/course?id=…`, `/assignment?id=…`, `/starter?id=…`, `/submission?id=…&student=…`, `/account`, `/privacy`, `/reset`. Each one is a real file: the site has three documents, `index.html` (the landing page), `app.html` (the app) and `404.html`, and the build writes `app.html` as `playground.html`, `courses.html`, `course.html` and so on (`vite.config.ts`); Cloudflare serves `/course` from `course.html`. So reload and back/forward work on every view without the Worker serving pages, and any other address is a real 404 (`404.html`). Which course or assignment is meant is in the query string; an id that does not exist gets the app's "Not found" page. In the app, the brand leads to "My courses" for somebody who is signed in and to the landing page for everybody else; signing out ends on the landing page.
+**Addresses.** `/` is the landing page. Every view of the app has its own address: `/learn`, `/lesson/<name>` (one per lesson), `/playground`, `/courses`, `/course?id=…`, `/assignment?id=…`, `/starter?id=…`, `/submission?id=…&student=…`, `/account`, `/privacy`, `/reset`. Each one is a real file: the site has three documents, `index.html` (the landing page), `app.html` (the app) and `404.html`, and the build writes `app.html` as `playground.html`, `learn.html`, `lesson/tokens.html`, `courses.html`, `course.html` and so on (`vite.config.ts`); Cloudflare serves `/course` from `course.html`. So reload and back/forward work on every view without the Worker serving pages, and any other address is a real 404 (`404.html`). Which course or assignment is meant is in the query string; an id that does not exist gets the app's "Not found" page. A lesson that does not exist is a real 404 too. In the app, the brand leads to "My courses" for a teacher who is signed in, to the lessons for anybody else who is signed in, and to the landing page for everybody else; signing out ends on the landing page.
 
 **The same API in two places.** `server/app.ts` runs on Cloudflare Workers with D1 (`worker/index.ts`) and on Node with SQLite (`server/server.ts`, through a D1-style interface in `server/db.ts`). Local development and the API tests use the Node side with the real migration file.
 
@@ -103,8 +109,8 @@ What loads from where:
 
 | What | From | Pinned version |
 |---|---|---|
-| The landing page and the app (HTML, CSS, JS, the six notebooks, the `lab` sources, the fonts, the doodles) | this site | |
-| Accounts, courses, notebooks, submissions | this site's `/api` (same origin) | |
+| The landing page and the app (HTML, CSS, JS, the lessons, the six notebooks, the `lab` sources, the fonts, the doodles) | this site | |
+| Accounts, progress in the lessons, courses, notebooks, submissions | this site's `/api` (same origin) | |
 | Pyodide (Python 3.14 as WebAssembly) and its packages (NumPy, ...) | `cdn.jsdelivr.net/pyodide/` | 314.0.8 |
 | Transformers.js (`@huggingface/transformers`), imported inside the worker on first use | `cdn.jsdelivr.net/npm/` | 4.3.2 |
 | The Hugging Face client (`@huggingface/inference`), imported by the page on first use | `cdn.jsdelivr.net/npm/` | 4.13.33 |
@@ -120,11 +126,68 @@ Bundled with the app (npm): CodeMirror 6, `marked`, DOMPurify, KaTeX, `fflate` (
 - **Doodles.** Line drawings in ink with one or two accent colours. They are drawn by a script, `scripts/doodles.mjs`, from simple geometry that [rough.js](https://roughjs.com) (MIT) wobbles like a hand would, with fixed seeds, so the script always gives the same files. The files are committed (`src/doodles/*.svg`, about 30 kB in all); nothing is drawn in the browser. They are used as inline SVG: their ink is the text colour and their accents are classes, so they follow the theme. All of them are decoration (`aria-hidden`); the text next to a doodle says everything. The icon of the site (`public/favicon.svg`) is the brand mark from the same script.
 - **Motion.** One moment: on the landing page, the highlighter stroke and the three notes around the picture of the notebook draw themselves in once. With `prefers-reduced-motion` nothing moves.
 
-**The landing page** (`index.html`, `src/landing.css`, `src/landing.ts`) is a static document. When the site is built, a small Vite plugin replaces comments like `<!-- doodle:plane -->` with the SVG file. The picture of the notebook in the hero is HTML and CSS, not a screenshot; its code is from sample notebook 01. The page's script is about 4 kB: the theme button, and the account controls. It asks `/api/config` whether this deployment has accounts and looks whether this browser holds a session secret (only whether it is there). Without accounts no sign-in or sign-up control shows anywhere; signed out it shows "Sign in" and "Create an account"; signed in, "My courses". Those links lead into the app as `/courses?auth=signin` or `/courses?auth=signup` (`&role=teacher` chooses "teacher" in the form): the app opens its sign-in dialog and takes the request out of the address. "Try a notebook" is a plain link to `/playground` and needs no script.
+**The landing page** (`index.html`, `src/landing.css`, `src/landing.ts`) is a static document. When the site is built, a small Vite plugin replaces comments like `<!-- doodle:plane -->` with the SVG file. The picture of a lesson in the hero is HTML and CSS, not a screenshot; its code is from the lesson "Scores to probabilities". The list of lessons is written out in the HTML, and a test keeps it equal to the lessons of the course. The page's script is about 4 kB: the theme button, and the account controls. It asks `/api/config` whether this deployment has accounts and looks whether this browser holds a session secret (only whether it is there). Without accounts no sign-in or sign-up control shows anywhere; signed out it shows "Sign in" and "Create an account"; signed in, "My courses". Those links lead into the app as `/courses?auth=signin` or `/courses?auth=signup` (`&role=teacher` chooses "teacher" in the form): the app opens its sign-in dialog and takes the request out of the address. "Start the first lesson" is a plain link to `/lesson/tokens` and needs no script.
 
 The landing page may be indexed by search engines; the app's pages and the 404 page carry `noindex`. Because the address of the site is not known in the repository, the page has no canonical link and its Open Graph tags have a title and a description but no image and no address.
 
 In the app, the same identity stays out of the way of the work: headings in Fraunces, the join code on a highlighted ticket, a released grade in red handwriting, course cards that look like exercise books, and a doodle where a page would otherwise be empty (no courses yet, no assignments yet, everything handed in, page not found). The notebook itself has no decoration.
+
+### The lessons
+
+**A lesson is one Markdown file** in `lessons/`, and its file name is its address: `lessons/softmax.md` is `/lesson/softmax`. The tracks and the order of the lessons are in `src/learn/tracks.ts`.
+
+````
+---
+title: Scores to probabilities
+summary: One sentence for the map.
+minutes: 7
+level: Beginner
+concepts: logits, softmax
+---
+
+The introduction, in Markdown (formulas work).
+
+```python setup
+import numpy as np
+logits = np.array([2.0, 1.0, 0.1])
+```
+
+## step: exponentials
+
+What to do, in Markdown.
+
+```python starter
+exps = ...
+print(exps)
+```
+
+```python solution
+exps = np.exp(logits)
+print(exps)
+```
+
+```python check
+_need("exps")
+assert np.allclose(exps, np.exp(logits)), "`exps` should be `np.exp(logits)`."
+```
+
+- hint: A nudge.
+- hint: Nearly the answer.
+
+> success: Shown once the step is done.
+
+## recap
+
+Shown when the lesson is finished.
+````
+
+Every part is required except `> success:`. The parser (`src/learn/parse.ts`) refuses a file that leaves something out, with a message that names the file and what is missing; the build fails on it, and so do the tests.
+
+**How a step is checked.** The setup runs first, quietly. "Run" runs the learner's code, then the step's `check` in the same Python session, so the check sees the learner's variables. A check is ordinary Python: the message of the first `assert` that fails is what the learner reads, so every message says what to change. `_need("name")` gives "Define `name` first." instead of a `NameError`. Steps build on each other: Python is one worker per lesson, and a later step uses what the earlier ones defined. After a reload Python starts empty, so before the first run the page runs the setup and the code of the finished steps again. A starter has a bare `...` where the code goes; the page does not run code that still has one, and says so.
+
+**Adding a lesson.** Write the file, add its name to a track in `src/learn/tracks.ts`, add its link to the list on the landing page (`index.html`), and run `npm test`. For every step of every lesson, `tests/python/test_lessons.py` runs the starter (it must not pass, and must fail with a message), the solution (it must pass) and the check on its own (it must say which name is missing), under ordinary Python with NumPy. Lessons may import only NumPy and a few modules of the standard library, because that is what loads quickly in the browser.
+
+**Progress** (`shared/progress.ts`, `src/learn/store.ts`). Per lesson: which steps are done, the code of each step (what passed, or what was last typed), how many hints and answers were opened, when the lesson was started, first finished and last restarted. The browser keeps it in `localStorage` together with whose it is. For somebody who is signed in, each change is sent to the account, and the server answers with the merge of both copies. The merge is the same code in the browser and on the server, gives the same result whichever copy comes first, and never loses a finished step: done on any device is done. Progress made without an account joins the account that signs in; progress that belongs to one account is never given to another. Signing out first sends what the account does not have yet, then takes the progress out of the browser; only what could not be sent (offline) stays there for the next sign-in. The server only stores and merges: whether a step was really solved is the browser's word, as with check cells.
 
 ### How Python and JavaScript talk
 
@@ -136,7 +199,7 @@ In the app, the same identity stays out of the way of the work: headings in Frau
 
 ## Data model
 
-One migration, `migrations/0001_init.sql`. Times are UTC milliseconds. Notebooks are stored as compact `.ipynb` JSON text.
+Two migrations: `migrations/0001_init.sql` (accounts and courses) and `migrations/0002_lesson_progress.sql` (progress in the lessons). Times are UTC milliseconds. Notebooks are stored as compact `.ipynb` JSON text.
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -149,10 +212,11 @@ One migration, `migrations/0001_init.sql`. Times are UTC milliseconds. Notebooks
 | `assignments` | `id`, `course_id`, `title`, `instructions`, `due_at`, `points`, `state`, `grades_released_at`, `starter_name`, `starter_version`, `starter` | `state` is `draft`, `published` or `closed` |
 | `work` | (`assignment_id`, `user_id`), `course_id`, `version`, `updated_at`, `notebook` | a student's own copy; `version` goes up with every save |
 | `submissions` | (`assignment_id`, `user_id`), `course_id`, `submitted_at`, `first_submitted_at`, `count`, `late`, `checks_passed`, `checks_total`, `grade`, `feedback`, `graded_at`, `notebook` | the latest snapshot; the checks are what the browser reported |
+| `lesson_progress` | `user_id` (key), `updated_at`, `data` | one row per account: the progress in all lessons as JSON (`shared/progress.ts`), at most 400 kB |
 
 What deleting takes along (foreign keys with `ON DELETE CASCADE`, tested in `server/migrations.test.ts`):
 
-- an **account**: its sessions and reset links, the courses it owns (and everything in them), its enrollments;
+- an **account**: its sessions and reset links, its progress in the lessons, the courses it owns (and everything in them), its enrollments;
 - a **course**: its enrollments and assignments;
 - an **enrollment** (a student leaves or is removed): that student's work, submissions and grades in the course;
 - an **assignment**: every student's copy, submission and grade for it.
@@ -170,6 +234,7 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 | `POST /auth/register`, `/auth/login` | | start a session: sets the cookie, returns the session secret once |
 | `POST /auth/logout`, `/auth/password`, `/auth/profile`, `/auth/delete` | S | sign out, change password, change name or role, delete the account (asks for the password) |
 | `POST /auth/forgot`, `/auth/reset` | | email a reset link (503 without the email binding); set a new password with a link's token |
+| `GET /lessons/progress`, `PUT /lessons/progress` | S | my progress in the lessons; send this browser's copy and get back the merge of it and the stored one (a second device that saves at the same moment is merged too, not overwritten) |
 | `GET /courses`, `POST /courses`, `POST /courses/join` | S | my courses; create one; join by code |
 | `GET /courses/:id` | S | the course: for the teacher with join code, roster and assignments; for a student with their assignments and status |
 | `PATCH /courses/:id`, `DELETE /courses/:id`, `POST /courses/:id/code`, `DELETE /courses/:id/students/:userId` | T | change, archive, delete; new join code; remove a student |
@@ -209,7 +274,8 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 - A notebook can show **misleading output**, use the CPU and memory of the tab, and make the page ask for the microphone or the Hugging Face token (both ask the person first).
 - A notebook you run can **use your Hugging Face token**, if you have set one in this browser: it can call hosted models through `lab.inference`, which counts against your Hugging Face quota. It cannot read the token or send it anywhere else. If that matters, review submissions in a browser profile without a token, or remove the token first ("HF token" button).
 - **Check counts** come from the student's browser and can be made up. They are shown as a report, never as a fact; a teacher who needs to know runs the notebook.
-- On a **shared computer**, the session secret and the copies of course notebooks stay in the browser until the person signs out. Signing out removes them.
+- On a **shared computer**, the session secret, the copies of course notebooks and the progress in the lessons stay in the browser until the person signs out. Signing out removes them. Lesson progress made without an account belongs to whoever signs in next in that browser.
+- **Progress in the lessons** comes from the learner's browser, like check counts, and can be made up. Nothing depends on it yet except the learner's own map.
 - Sign-up tells whether an email address already has an account.
 
 ## Limits
@@ -219,6 +285,7 @@ Enforced by the server (`shared/limits.ts`), each with a message that says what 
 | | |
 |---|---|
 | A stored notebook (starter, copy, submission) | 1 MB as compact JSON |
+| The progress in the lessons of one account | 400 kB as JSON; 20,000 characters of code per step |
 | Courses a person teaches | 30 |
 | Courses a person is a student in | 50 |
 | Students in a course | 300 |
@@ -305,9 +372,9 @@ Notebooks 01 and 03 are handed out with the exercise unsolved, so their exercise
 
 ## Test checklist for a real laptop
 
-None of the model paths could be run where this was built (no graphics card, no access to the CDNs or to Hugging Face). Please run this once in **Chrome or Edge** on a laptop with a graphics card, and once more on a machine without one if you can. Steps 1 to 16 are about the notebook engine and work in the playground, without an account; steps 17 to 20 are about accounts and need the deployed site (or `npm run dev`).
+None of the model paths could be run where this was built (no graphics card, no access to the CDNs or to Hugging Face). Please run this once in **Chrome or Edge** on a laptop with a graphics card, and once more on a machine without one if you can. Steps 1 to 16 are about the notebook engine and work in the playground, without an account; steps 17 to 20 are about accounts and need the deployed site (or `npm run dev`); steps 21 to 23 are about the lessons.
 
-Before you start: `npm install && npm run dev`, open the playground ("Try a notebook" on the start page, or "Playground" in the navigation), open DevTools (F12) on the Console tab, and note the browser version and the graphics card (`chrome://gpu`, or the output of notebook 00).
+Before you start: `npm install && npm run dev`, open the playground ("Playground" in the navigation), open DevTools (F12) on the Console tab, and note the browser version and the graphics card (`chrome://gpu`, or the output of notebook 00).
 
 | # | Do | Expect | Note down |
 |---|---|---|---|
@@ -331,21 +398,27 @@ Before you start: `npm install && npm run dev`, open the playground ("Try a note
 | 18 | In a private window: create a student account, join with the code, open the assignment, run the Whisper cells, wait for "Saved on the server", reload. | The work and its outputs are back after the reload. With an audio player in the outputs the notebook may pass 1 MB: then the state says "Saved on the server without N large outputs" and a notice names them. | The size of the notebook when that happens (Download, then look at the file). |
 | 19 | As the student: Submit. As the teacher: reload the assignment page, open the submission, run a cell, give a grade and feedback, release. As the student: reload. | The teacher sees the outputs as submitted; the student sees grade and feedback only after the release. | |
 | 20 | As the teacher: "Download all (.zip)" and "Export table (.csv)"; open the CSV in Excel or LibreOffice. | One notebook per student in the zip; names and feedback show as text in the spreadsheet. | |
+| 21 | Signed out, press "Start the first lesson" on the start page and do **Text becomes tokens**: once with a wrong answer, once with a hint, then right. | The first run shows "Starting Python…" on the button. A wrong answer gets a sentence, the right one "Correct" and the next step. After the last step: "Lesson finished" and the next lesson. | Seconds until the first step is checked. Anything unclear in a step's text or a check's message. |
+| 22 | Do **Scores to probabilities** (lesson 3), the first that needs NumPy, and one lesson of the attention track. | NumPy loads on the first run ("Loading package numpy…" under the steps), then steps are checked as in step 21. Formulas in the texts are typeset. | **Whether NumPy lessons work at all in the browser** (they were only run under ordinary Python here). Seconds for the first run. |
+| 23 | Do two steps of a lesson signed out, then "Create a free account" on the lessons page. In another browser, sign in and open the same lesson. Finish a step there, then reload the first browser. | The two steps are done in the second browser, with your code; the third shows up in the first after the reload. After signing out, the map shows no progress. | Needs migration 0002 on the database. If the line under the map says the progress is not in your account, copy what it says. |
 
 ### What was verified here, and what was not
 
 "Here" is the machine this was built on: no graphics card, no access to jsDelivr, Hugging Face or Cloudflare.
 
+**Two end-to-end tests fail with Chromium 157**, the browser the lessons were built with: "untrusted notebooks: scripts … never run" and "a teacher sets an assignment …", each on its last line, and the eight tests that build on the second one then do not run. Both expect a console without Content-Security-Policy errors. That Chromium writes such an error as soon as the sanitizer parses a forbidden `onerror=` or `onload=`, although the parsing happens in a detached document where nothing can run. Every other assertion of both tests passes: no handler, script or frame reaches the page, and no injected code runs. The same two tests fail on the code as it was before the lessons. With that one console line ignored, the tests of accounts, courses, the landing page and the lessons all pass (26 of 26). The tests were left as they are; they need a way to tell the page's own document from the sanitizer's.
+
 | | Verified in this environment | Not verified |
 |---|---|---|
 | Notebook engine | In Chromium with real Pyodide 314.0.8 (served from the npm package): running cells, streaming, errors, top-level await, restart (also of an endless loop), keyboard, open/download round trip, drag and drop, check cells, autosave (also with full storage), 1280 and 390 px, light and dark, no console errors. The same tests pass with the new site header and with the API next to the site | Other browsers (Firefox, Safari); Pyodide loaded from the CDN |
 | Accounts, courses, assignments | In Chromium against the **real Worker under `wrangler dev`** (workerd) with a **local D1** whose schema was applied by `wrangler d1 migrations apply`, and again against the Node server: a teacher signs up, makes a course and an assignment, edits the starter, publishes; a student in a second browser context joins, works, reloads, submits; the teacher sees it, runs a cell, grades, releases; the student sees the grade. Conflicts between two tabs, work while offline, the 1 MB limit, new join code, joining off, removing a student, closing, leaving, name and password changes, password reset with a link from `scripts/reset-link.ts`, deleting the account | **A real deployment; the remote D1 database** (it was not touched: the migration has only been applied to local databases); Cloudflare's limits on CPU time |
-| Authorization | 43 API tests on SQLite with the real migration: every route's validation; a student cannot read another student's work, the starter of a draft, grades before the release, or anything in a course they are not in; a teacher cannot touch another teacher's course; removed students lose access; cookie without the header secret is refused, and the reverse | |
+| Authorization | 50 API tests on SQLite with the real migrations: every route's validation; a student cannot read another student's work, the starter of a draft, grades before the release, or anything in a course they are not in; a teacher cannot touch another teacher's course; removed students lose access; cookie without the header secret is refused, and the reverse | |
 | Session security | The attack described under "Security model", in the browser against the real Worker; malicious Markdown, stored HTML/SVG outputs, instructions and feedback: nothing runs. Pages and Pyodide run under the Content-Security-Policy of `public/_headers`, served by wrangler | The policy with the real CDN libraries (the ONNX runtime may need something more); a review by somebody else |
-| Database | The migration applies to an empty database statement by statement, and again; foreign keys; what deleting an account, a course, an assignment or an enrollment removes (SQLite and local D1) | Applying it to the remote database |
+| Database | The migrations apply to an empty database statement by statement, and again; foreign keys; what deleting an account, a course, an assignment or an enrollment removes (SQLite and local D1) | Applying it to the remote database |
 | Downloads | Zip of all submissions (names sanitized and unique, contents checked after unzipping), CSV (formula escaping checked on a student named `=HYPERLINK(...)`), single notebooks | Opening the CSV in Excel |
-| Without a database | The real Worker without the D1 binding: the API answers 503, the landing page shows no account control, the app is the playground only with no sign-in button, no console errors. The landing page also on a server without any API | A real pull-request preview |
-| Landing page | In Chromium under the Content-Security-Policy: no console errors; both fonts from this site and nothing from anywhere else; no chunk of the app requested; one `h1`; no sideways scrolling at 1280 and 390 px, light and dark; the right account controls signed out and signed in; "Try a notebook" and all six notebook links open the right notebook; sign-up and sign-in started from the landing page; no animation with reduced motion; tab order and visible focus | Real phones; Firefox and Safari; how it looks before the fonts have loaded on a slow connection; a screen reader |
+| Without a database | The real Worker without the D1 binding: the API answers 503, the landing page shows no account control, the app is the lessons and the playground with no sign-in button and no offer of an account, no console errors. The same on a server without any API | A real pull-request preview |
+| Lessons | Every step of all ten lessons under CPython 3.13 with NumPy 2.5: the starter does not pass and fails with a message, the solution passes, the check names what is missing. In Chromium with real Pyodide: the first lesson by hand (untouched starter, wrong answer, error, hints, answer, reload in the middle, a draft kept, the recap, doing it again) and the second with its own answers at 390 px; the map; a lesson that does not exist is a 404. Progress in an account, against the real Worker with local D1: a visitor's step joins the account they create, shows up in a second browser, a step done there shows up in the first, signing out empties the browser, another account's leftovers are not taken over. The merge: order does not matter, repeating changes nothing, a save from another device that lands between the server's read and its write is merged, not overwritten (API test) | **NumPy lessons in the browser** (eight of the ten; NumPy cannot be downloaded here). Pyodide from the CDN. Real phones. Whether the texts teach well: nobody but their author has done the lessons |
+| Landing page | In Chromium under the Content-Security-Policy: no console errors; both fonts from this site and nothing from anywhere else; no chunk of the app requested; one `h1`; no sideways scrolling at 1280 and 390 px, light and dark; the right account controls signed out and signed in; the calls and the lesson links lead to the right lessons, and all six notebook links open the right notebook; sign-up and sign-in started from the landing page; no animation with reduced motion; tab order and visible focus | Real phones; Firefox and Safari; how it looks before the fonts have loaded on a slow connection; a screen reader |
 | Cron | `scheduled()` with a database runs the sweep; the sweep deletes exactly the expired rows (SQLite) | The trigger firing on Cloudflare |
 | Email | The reset email and its single-use link on the Node server (emails handed to the test); without the binding, the dialog names the contact and the link script works against local D1 | **Sending through Cloudflare's email service** (`send_email` is commented out; the call to the binding is written the way Cell by Cell's Worker makes it and has not run) |
 | Layout | Teacher home, course, assignment table, submission review, account, privacy, student home, course and assignment at 1280 and 390 px: nothing sticks out sideways; light and dark; tab order and visible focus on the course page; dialogs take and release the keyboard | A screen reader; real phones |
@@ -364,25 +437,28 @@ Before you start: `npm install && npm run dev`, open the playground ("Try a note
 - **No training of real models.** Training in NumPy on the CPU is fine for toy problems (notebook 05). Fine-tuning a transformer is not possible here.
 - **Hardware decides.** WebGPU needs a recent Chrome or Edge (and a supported graphics card); elsewhere models run on the CPU in a single thread and are much slower. Models must fit into the memory of the tab: small models (tens to a few hundred MB) are realistic, multi-gigabyte ones are not. Every student downloads every model once.
 - **Checks in the browser can be tampered with.** A student can edit a check cell, remove the tag, or report any numbers at all. The numbers a submission carries are labelled as reported by the student's browser. Grades that must be trusted need a run on a machine the student does not control; the teacher's "run it yourself" in the review view is the manual version of that.
+- **The lessons are a first version.** Ten lessons, three tracks. No points, streaks, tests or certificates yet. A step is checked in the learner's browser, so "done" is the learner's word.
+- **A lesson's steps go in order.** A later step cannot be opened before the earlier ones are done, and a finished step cannot be edited without starting the lesson again.
 - **One teacher per course.** No co-teachers or teaching assistants, no groups, no per-student deadlines.
 - **Grades are per submission.** A student who did not submit cannot be given a grade. A grade given before a re-submission stays and is marked as given for an earlier submission.
 - **Leaving a course deletes the work.** A student who leaves, or is removed, loses their copy, submissions and grades in that course at once; the dialogs say so. There is no trash.
 - **No history.** The server keeps the latest saved copy and the latest submission, not earlier versions.
 - **Stopping a cell means restarting.** Without cross-origin isolation there is no way to interrupt Python, so the only stop is "Restart", which also forgets the variables and the loaded models (the files stay cached).
 - **Cross-origin isolation is off.** The site does not send COOP/COEP headers. Turning them on would give the CPU fallback several threads, but then every cross-origin file must be served in a compatible way. That has to be tested with jsDelivr and Hugging Face first.
-- **Browser storage.** The playground and the local copies of course notebooks use localStorage (about 5 MB per site). When it is full, a notebook is kept there without outputs and the page says so; course notebooks are on the server anyway.
+- **Browser storage.** The playground, the progress in the lessons and the local copies of course notebooks use localStorage (about 5 MB per site). When it is full, a notebook is kept there without outputs and the page says so; course notebooks are on the server anyway.
 - **matplotlib** figures are shown after a cell on a best-effort basis that has not been tested; the samples draw with `lab.show` and SVG instead.
 - **Secrets in localStorage** (the session secret, a Hugging Face token) are readable by any script that runs in the page. The sanitizer and the Content-Security-Policy are there to keep foreign scripts out; see "Security model".
 - No analytics. One cookie, the session cookie, and only for people who sign in.
 
 ## Next steps
 
-1. **Deploy and run the checklists above**, and fix what they find: model ids, dtype defaults per device, the Content-Security-Policy, `next_token_logits`, the CPU limit.
-2. **Grading that can be trusted:** read nbgrader's metadata (`grade`, `solution`, `locked`, `points`) in addition to the `check` tag, lock test cells in the student view, keep hidden tests out of the student's copy, and re-run submissions in a controlled runtime (for NumPy-only work, the same notebooks run under ordinary CPython, as the tests here do).
-3. **Teaching in practice:** co-teachers, extensions for single students, comments on cells, a history of submissions, email when grades are released.
-4. **Hand-off to Colab** for assignments that need PyTorch or a real GPU: an "Open in Colab" action for the same `.ipynb`, with a `lab` package for Colab that offers the same calls on top of `transformers`.
-5. **Runtime work:** interrupt instead of restart and multi-threaded CPU fallback (both need cross-origin isolation), a model cache page (what is downloaded, how large, delete), streaming text generation, self-hosting Pyodide and the libraries so that a class does not depend on a CDN, tests in Firefox and Safari.
-6. **Larger notebooks:** store notebooks in R2 instead of D1 if 1 MB turns out to be too small for audio and image work.
+1. **Deploy and run the checklists above**, and fix what they find: NumPy in the lessons, model ids, dtype defaults per device, the Content-Security-Policy, `next_token_logits`, the CPU limit.
+2. **More of the course.** More lessons and tracks (a neural network from scratch, training with gradient descent, a tiny transformer end to end, diffusion). Then what makes people come back: points and levels, a daily goal and streaks, review of earlier lessons, a test at the end of each track, a certificate. And pages a search engine can read: the app's pages carry `noindex` today, so only the landing page can be found.
+3. **Grading that can be trusted:** read nbgrader's metadata (`grade`, `solution`, `locked`, `points`) in addition to the `check` tag, lock test cells in the student view, keep hidden tests out of the student's copy, and re-run submissions in a controlled runtime (for NumPy-only work, the same notebooks run under ordinary CPython, as the tests here do).
+4. **Teaching in practice:** co-teachers, extensions for single students, comments on cells, a history of submissions, email when grades are released.
+5. **Hand-off to Colab** for assignments that need PyTorch or a real GPU: an "Open in Colab" action for the same `.ipynb`, with a `lab` package for Colab that offers the same calls on top of `transformers`.
+6. **Runtime work:** interrupt instead of restart and multi-threaded CPU fallback (both need cross-origin isolation), a model cache page (what is downloaded, how large, delete), streaming text generation, self-hosting Pyodide and the libraries so that a class does not depend on a CDN, tests in Firefox and Safari.
+7. **Larger notebooks:** store notebooks in R2 instead of D1 if 1 MB turns out to be too small for audio and image work.
 
 ## Repository layout
 
@@ -390,27 +466,30 @@ Before you start: `npm install && npm run dev`, open the playground ("Try a note
 index.html                the landing page ("/"); src/landing.ts, src/landing.css
 app.html, src/            the app (TypeScript); written as playground.html, courses.html, ... by the build
 404.html                  what an unknown address gets
+lessons/                  the lessons of the self-paced course, one Markdown file each
   src/base.css            colours, fonts, buttons, header and footer, shared by the landing page and the app
   src/styles.css          the app's style sheet
   src/doodles/            the doodles (SVG, drawn by scripts/doodles.mjs)
   src/app.ts              header, navigation, which view shows
-  src/views/              notebook, courses, course, assignment, review, account, privacy
+  src/views/              notebook, the lesson map and a lesson, courses, course, assignment, review, account, privacy
+  src/learn/              the lessons: reading the files, the tracks, progress in this browser
   src/api.ts, session.ts  the page's side of the API; who is signed in
   src/sync.ts             autosave to the server on top of the copy in the browser
   src/notebook/           .ipynb, Markdown, sanitizer, fitting a notebook into 1 MB
   src/runtime/            the Python worker and what the page does for it
 shared/limits.ts          limits and rules that server and page both use
+shared/progress.ts        progress in the lessons: its shape, its limits, and the merge of two copies
 server/                   the API (Hono), SQLite for local runs, rate limits, the daily sweep
 worker/index.ts           Cloudflare Workers entry
 migrations/               the D1 schema
-scripts/                  dev.mjs (API + Vite), reset-link.ts, doodles.mjs (draws the doodles and the icon)
+scripts/                  dev.mjs (API + Vite), reset-link.ts, doodles.mjs (draws the doodles and the icon), lessons-json.ts (the lessons for the Python tests)
 python/lab/               the lab package (Python, bundled into the worker)
 notebooks/                the six sample notebooks
 public/_headers           security headers for the pages and files
 public/theme.js           applies the chosen theme before the first paint
 wrangler.jsonc            Cloudflare: assets, Worker for /api/*, D1, cron
 tests/unit/               vitest: lab against Pyodide in Node, project checks (more tests sit next to the code in src/ and server/)
-tests/python/             the notebooks and the lab package under CPython
+tests/python/             the notebooks, the lab package and every step of every lesson under CPython
 tests/e2e/                the landing page and the app in Chromium (Playwright), against the Node server and the Worker under wrangler dev
 tests/stubs/              stand-ins for Transformers.js and the Hugging Face client
 ```

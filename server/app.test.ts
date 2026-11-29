@@ -7,6 +7,7 @@ import { isJoinCode, JOIN_CODE_ALPHABET, LIMITS, MAX_NOTEBOOK_BYTES, SESSION_HEA
 import { cleanFileName, createApi, ipKey, RESET_MINUTES, SESSION_COOKIE, SESSION_DAYS, type OutgoingEmail } from './app.ts'
 import { hashToken } from './crypto.ts'
 import { asSqlDb, openDb } from './db.ts'
+import type { SqlDb, SqlStatement } from './sql.ts'
 import { sweepExpired } from './sweep.ts'
 
 const HOST = 'lab.test'
@@ -19,13 +20,13 @@ interface Answer {
   headers: Headers
 }
 
-function world(options: { email?: boolean } = {}) {
+function world(options: { email?: boolean; wrapDb?: (db: SqlDb) => SqlDb } = {}) {
   const db = openDb(':memory:')
   const clock = { t: START }
   const net = { ip: '203.0.113.7' }
   const emails: OutgoingEmail[] = []
   const api = createApi({
-    db: asSqlDb(db),
+    db: options.wrapDb ? options.wrapDb(asSqlDb(db)) : asSqlDb(db),
     secureCookies: false,
     clientIp: () => net.ip,
     now: () => clock.t,
@@ -157,6 +158,8 @@ describe('every answer', () => {
       ['POST', '/auth/password'],
       ['POST', '/auth/profile'],
       ['POST', '/auth/delete'],
+      ['GET', '/lessons/progress'],
+      ['PUT', '/lessons/progress'],
       ['GET', '/courses'],
       ['POST', '/courses'],
       ['POST', '/courses/join'],
@@ -977,6 +980,167 @@ describe('assignments', () => {
     expect(w.db.prepare('SELECT assignment_id FROM work').all()).toEqual([{ assignment_id: other }])
     expect(w.db.prepare('SELECT assignment_id FROM submissions').all()).toEqual([{ assignment_id: other }])
     expect(w.db.prepare('SELECT COUNT(*) AS n FROM enrollments').get()).toEqual({ n: 1 })
+  })
+})
+
+describe('progress in the lessons', () => {
+  const step = (text: string, at: number) => ({ text, at })
+  const phone = {
+    version: 1,
+    resetAt: 0,
+    lessons: { tokens: { steps: ['split'], code: { split: step('words = text.split()', 10), vocabulary: step('vocab = ...', 30) }, hints: 1, revealed: 0, startedAt: 5 } },
+  }
+  const laptop = {
+    version: 1,
+    resetAt: 0,
+    lessons: {
+      tokens: { steps: ['split', 'vocabulary'], code: { split: step('words = text.split()', 10), vocabulary: step('vocab = sorted(set(words))', 20) }, hints: 0, revealed: 1, startedAt: 8, completedAt: 90 },
+      softmax: { steps: [], code: { exponentials: step('exps = ...', 40) }, hints: 0, revealed: 0 },
+    },
+  }
+
+  it('is empty for a new account, and comes back as it was saved', async () => {
+    const w = world()
+    const ada = await w.person('Ada')
+    expect((await ada.call('GET', '/lessons/progress')).body).toEqual({ progress: null })
+    const saved = await ada.call('PUT', '/lessons/progress', { progress: phone })
+    expect(saved.status).toBe(200)
+    expect(saved.body.progress).toEqual(phone)
+    expect((await ada.call('GET', '/lessons/progress')).body.progress).toEqual(phone)
+    // Nobody else's.
+    const ben = await w.person('Ben')
+    expect((await ben.call('GET', '/lessons/progress')).body).toEqual({ progress: null })
+  })
+
+  it('merges what two devices save, whichever comes first, and answers with the merge', async () => {
+    const merged = {
+      version: 1,
+      resetAt: 0,
+      lessons: {
+        softmax: laptop.lessons.softmax,
+        tokens: { steps: ['split', 'vocabulary'], code: { split: step('words = text.split()', 10), vocabulary: step('vocab = sorted(set(words))', 20) }, hints: 1, revealed: 1, startedAt: 5, completedAt: 90 },
+      },
+    }
+    for (const order of [
+      [phone, laptop],
+      [laptop, phone],
+    ]) {
+      const w = world()
+      const ada = await w.person('Ada')
+      await ada.call('PUT', '/lessons/progress', { progress: order[0] })
+      const second = await ada.call('PUT', '/lessons/progress', { progress: order[1] })
+      expect(second.body.progress).toEqual(merged)
+      // Saving an old copy again takes nothing away.
+      expect((await ada.call('PUT', '/lessons/progress', { progress: phone })).body.progress).toEqual(merged)
+      expect((await ada.call('GET', '/lessons/progress')).body.progress).toEqual(merged)
+    }
+  })
+
+  it('merges again when another device saved between its read and its write, and loses nothing', async () => {
+    // The server reads the stored progress, merges, and writes. Here another device's save lands
+    // right after the read, as often as `races` says.
+    let races = 0
+    let otherDeviceSaves = (): void => {}
+    const afterRead = (statement: SqlStatement): SqlStatement => ({
+      bind: (...values) => afterRead(statement.bind(...values)),
+      first: async <T>() => {
+        const row = await statement.first<T>()
+        if (races > 0) {
+          races -= 1
+          otherDeviceSaves()
+        }
+        return row
+      },
+      all: <T>() => statement.all<T>(),
+      run: () => statement.run(),
+    })
+    const w = world({
+      wrapDb: (db) => ({ ...db, prepare: (sql) => (sql.startsWith('SELECT data, updated_at FROM lesson_progress') ? afterRead(db.prepare(sql)) : db.prepare(sql)) }),
+    })
+    const ada = await w.person('Ada')
+    let saves = 0
+    otherDeviceSaves = () => {
+      saves += 1
+      const row = w.db.prepare('SELECT data, updated_at FROM lesson_progress WHERE user_id = ?').get(ada.id) as { data: string; updated_at: number } | undefined
+      const lessons = row ? JSON.parse(row.data).lessons : {}
+      lessons[`other-${saves}`] = { steps: ['first'], code: {}, hints: 0, revealed: 0 }
+      w.db
+        .prepare('INSERT INTO lesson_progress (user_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+        .run(ada.id, (row?.updated_at ?? START) + 1, JSON.stringify({ version: 1, resetAt: 0, lessons }))
+    }
+    const stored = () => Object.keys(JSON.parse((w.db.prepare('SELECT data FROM lesson_progress WHERE user_id = ?').get(ada.id) as { data: string }).data).lessons).sort()
+
+    // No row yet, and the other device makes one first.
+    races = 1
+    const first = await ada.call('PUT', '/lessons/progress', { progress: phone })
+    expect(first.status).toBe(200)
+    expect(Object.keys(first.body.progress.lessons).sort()).toEqual(['other-1', 'tokens'])
+    expect(stored()).toEqual(['other-1', 'tokens'])
+    // A row is there, and the other device changes it twice before this save gets through.
+    races = 2
+    const second = await ada.call('PUT', '/lessons/progress', { progress: laptop })
+    expect(second.status).toBe(200)
+    expect(Object.keys(second.body.progress.lessons).sort()).toEqual(['other-1', 'other-2', 'other-3', 'softmax', 'tokens'])
+    expect(stored()).toEqual(['other-1', 'other-2', 'other-3', 'softmax', 'tokens'])
+    // A save that never gets through is told to come again, and overwrites nothing.
+    races = 99
+    const third = await ada.call('PUT', '/lessons/progress', { progress: { version: 1, resetAt: 0, lessons: { sampling: { steps: ['greedy'], code: {}, hints: 0, revealed: 0 } } } })
+    expect(third.status).toBe(409)
+    expect(third.body.error).toContain('saved again in a moment')
+    races = 0
+    expect(stored()).toEqual(['other-1', 'other-2', 'other-3', 'other-4', 'other-5', 'other-6', 'other-7', 'other-8', 'softmax', 'tokens'])
+    expect(w.db.prepare('SELECT COUNT(*) AS n FROM lesson_progress').get()).toEqual({ n: 1 })
+  })
+
+  it('keeps only what is progress, and refuses what is not progress at all', async () => {
+    const w = world()
+    const ada = await w.person('Ada')
+    for (const body of [{}, { progress: null }, { progress: 'all of it' }, { progress: { version: 2, lessons: {} } }, { progress: { version: 1 } }]) {
+      const res = await ada.call('PUT', '/lessons/progress', body)
+      expect(res.status, JSON.stringify(body)).toBe(400)
+      expect(res.body.error).toBe('That is not progress in the lessons.')
+    }
+    const messy = { version: 1, lessons: { tokens: { steps: ['split', 7, '<script>'], code: { split: step('ok', 1), '../x': step('no', 1) }, hints: 'many', admin: true }, '<b>': { steps: [] } }, role: 'teacher' }
+    const saved = await ada.call('PUT', '/lessons/progress', { progress: messy })
+    expect(saved.body.progress).toEqual({ version: 1, resetAt: 0, lessons: { tokens: { steps: ['split'], code: { split: step('ok', 1) }, hints: 0, revealed: 0 } } })
+    // The stored row is that and nothing else.
+    const row = w.db.prepare('SELECT data FROM lesson_progress WHERE user_id = ?').get(ada.id) as { data: string }
+    expect(JSON.parse(row.data)).toEqual(saved.body.progress)
+  })
+
+  it('refuses progress that is too large for an account, and says that it stays in the browser', async () => {
+    const w = world()
+    const ada = await w.person('Ada')
+    const lessons = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`lesson-${i}`, { steps: [], code: { a: step('x'.repeat(15_000), 1) }, hints: 0, revealed: 0 }]))
+    const res = await ada.call('PUT', '/lessons/progress', { progress: { version: 1, resetAt: 0, lessons } })
+    expect(res.status).toBe(413)
+    expect(res.body).toMatchObject({ tooLarge: true })
+    expect(res.body.error).toContain('stays saved in this browser')
+    expect((await ada.call('GET', '/lessons/progress')).body).toEqual({ progress: null })
+  })
+
+  it('a reset on one device wins over older progress, and a row that cannot be read is replaced', async () => {
+    const w = world()
+    const ada = await w.person('Ada')
+    await ada.call('PUT', '/lessons/progress', { progress: laptop })
+    const afterReset = { version: 1, resetAt: 500, lessons: { softmax: { steps: ['exponentials'], code: {}, hints: 0, revealed: 0 } } }
+    expect((await ada.call('PUT', '/lessons/progress', { progress: afterReset })).body.progress).toEqual(afterReset)
+    expect((await ada.call('PUT', '/lessons/progress', { progress: laptop })).body.progress).toEqual(afterReset)
+    w.db.prepare("UPDATE lesson_progress SET data = '{not json' WHERE user_id = ?").run(ada.id)
+    expect((await ada.call('GET', '/lessons/progress')).body).toEqual({ progress: null })
+    expect((await ada.call('PUT', '/lessons/progress', { progress: phone })).body.progress).toEqual(phone)
+  })
+
+  it('goes with the account when it is deleted', async () => {
+    const w = world()
+    const ada = await w.person('Ada')
+    const ben = await w.person('Ben')
+    await ada.call('PUT', '/lessons/progress', { progress: phone })
+    await ben.call('PUT', '/lessons/progress', { progress: laptop })
+    const rows = () => (w.db.prepare('SELECT user_id FROM lesson_progress ORDER BY user_id').all() as { user_id: string }[]).map((r) => r.user_id)
+    expect(rows()).toEqual([ada.id, ben.id].sort())
+    expect((await ada.call('POST', '/auth/delete', { password: ada.password })).status).toBe(200)
+    expect(rows()).toEqual([ben.id])
   })
 })
 

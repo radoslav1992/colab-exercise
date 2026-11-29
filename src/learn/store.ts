@@ -10,8 +10,7 @@
 import { api, ApiError } from '../api.ts'
 import { currentUser, maybeSignedIn, onSessionChange } from '../session.ts'
 import { EMPTY_PROGRESS, emptyLesson, fitForSync, mergeProgress, sameProgress, sanitizeProgress, type CourseProgress, type LessonProgress } from '../../shared/progress.ts'
-
-const KEY = 'notebook-lab:lessons'
+import { LESSONS_KEY as KEY, registerLessonStore } from './local.ts'
 
 /** Where the progress on this page is saved, for the line that says so. */
 export type SyncState = 'browser' | 'saving' | 'saved' | 'offline' | 'failed'
@@ -56,7 +55,10 @@ function persistNow(): void {
   window.clearTimeout(persistTimer)
   persistTimer = 0
   try {
-    localStorage.setItem(KEY, JSON.stringify({ owner, dirty, progress }))
+    // A browser that holds nobody's progress has no entry at all.
+    const nothing = owner === null && !dirty && progress.resetAt === 0 && Object.keys(progress.lessons).length === 0
+    if (nothing) localStorage.removeItem(KEY)
+    else localStorage.setItem(KEY, JSON.stringify({ owner, dirty, progress }))
   } catch {
     // Storage is blocked or full: the progress stays in memory, and in the account if there is one.
   }
@@ -188,9 +190,10 @@ export async function syncNow(): Promise<void> {
       setSync('saved')
       if (different) emit()
     } catch (err) {
-      const temporary = err instanceof ApiError && err.temporary
+      // Offline, a server error, or another device saving at the very same moment (409): try again later.
+      // A save that the server refuses (too large) is not repeated until something changes.
+      const temporary = err instanceof ApiError && (err.temporary || err.status === 409)
       setSync(temporary ? 'offline' : 'failed', err instanceof ApiError ? err.message : '')
-      // Try again later; a save that the server refuses (too large) is not repeated until something changes.
       if (temporary) scheduleSync(20_000)
     }
   })()
@@ -242,6 +245,23 @@ function watchSession(): void {
 
 if (typeof window !== 'undefined') {
   load()
+  // Signing out and deleting the account (src/session.ts) take the progress out of this browser;
+  // before signing out, what the account does not have yet is sent.
+  registerLessonStore({
+    forget(userId, everything) {
+      if (owner !== userId || (dirty && !everything)) return
+      window.clearTimeout(syncTimer)
+      progress = EMPTY_PROGRESS
+      owner = null
+      dirty = false
+      persistNow()
+      emit()
+    },
+    async send() {
+      if (persistTimer) persistNow()
+      if (dirty) await syncNow()
+    },
+  })
   watchSession()
   onSessionChange(watchSession)
   // Leaving the page: write what is waiting, and send it if somebody is signed in.

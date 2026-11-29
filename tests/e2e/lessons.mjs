@@ -1,0 +1,378 @@
+/**
+ * End-to-end tests of the self-paced lessons: the map (/learn), a lesson (/lesson/<name>) from its
+ * first step to its recap, and progress that follows an account from one browser to another.
+ *
+ * The lessons that run here are the first two, which are plain Python: the offline test bundle
+ * has no NumPy. Every step of every lesson, NumPy included, is run by tests/python/test_lessons.py.
+ */
+import { assert, assertEqual, assertIncludes } from './helpers.mjs'
+
+const STORE_KEY = 'notebook-lab:lessons'
+
+function watch(page) {
+  const problems = []
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') problems.push(`${message.type()}: ${message.text()}`)
+  })
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
+  return problems
+}
+
+const oneLine = (text) => text.replace(/\s+/g, ' ').trim()
+
+/** The step the learner is on. */
+const current = (page) => page.locator('.step.is-current')
+
+/** Its heading, as written (the page shows it in capitals). */
+const stepTitle = (page) => current(page).locator('.step-title').textContent()
+
+/** Replace the code of the current step, the way pasting does (typing would be indented by the editor). */
+async function write(page, code) {
+  await current(page).locator('.cm-content').click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Delete')
+  await page.keyboard.insertText(code)
+}
+
+const doneSteps = (page) => page.locator('.step.is-done').count()
+
+async function waitDone(page, count) {
+  await page.waitForFunction((n) => document.querySelectorAll('.step.is-done').length === n, count, { timeout: 60_000 })
+}
+
+/** Pass the current step with the lesson's own answer: "Show answer", "Put it in the editor", "Run". */
+async function passWithAnswer(page) {
+  const before = await doneSteps(page)
+  await current(page).getByRole('button', { name: 'Show answer' }).click()
+  await current(page).getByRole('button', { name: 'Put it in the editor' }).click()
+  await current(page).locator('.step-run').click()
+  await waitDone(page, before + 1)
+}
+
+/** What the map says: the count at the top, and the state of each lesson that has one. */
+async function mapState(page) {
+  return {
+    count: oneLine(await page.locator('.learn-count').innerText()),
+    states: await page.locator('.lesson-card').evaluateAll((cards) => cards.filter((card) => card.dataset.state !== 'new').map((card) => `${card.querySelector('h3 a').textContent}: ${card.querySelector('.lesson-state').textContent}`)),
+  }
+}
+
+/** The progress as this browser keeps it. */
+const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), STORE_KEY)
+
+export function register(suite, env) {
+  const context = (options = {}) => env.browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...options })
+
+  suite.test('lessons: the map lists ten lessons in three tracks without starting Python, and fits a phone', async () => {
+    const ctx = await context()
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    const requests = []
+    page.on('request', (request) => requests.push(new URL(request.url()).pathname))
+    const response = await page.goto(`${env.url}/learn`)
+    assertEqual(response.status(), 200, 'the map is a page of its own')
+    assertIncludes(await response.text(), 'name="robots" content="noindex"', 'like the rest of the app, it stays out of search engines')
+    await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
+    await page.waitForLoadState('networkidle')
+    assertEqual(await page.title(), 'Learn · Notebook Lab', 'the title')
+    assertEqual(await page.locator('.learn-track h2').allInnerTexts(), ['How a language model picks the next word', 'Meaning as vectors', 'Attention'], 'three tracks')
+    assertEqual(await page.locator('.learn-track').evaluateAll((tracks) => tracks.map((track) => track.querySelectorAll('.lesson-card').length)), [5, 3, 2], 'ten lessons')
+    assertEqual(await page.locator('.lesson-number').allInnerTexts(), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], 'numbered through')
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: [] }, 'nothing is done yet')
+    assertEqual(oneLine(await page.locator('.lesson-card').first().innerText()), '1 Text becomes tokens Cut a sentence into pieces and give every piece a number, the way a language model reads text. 5 steps · about 6 minutes · Beginner', 'a card says what the lesson is and how long it takes')
+    const start = page.locator('.learn-summary a')
+    assertEqual([await start.innerText(), await start.getAttribute('href')], ['Start: Text becomes tokens', '/lesson/tokens'], 'the button leads to the first lesson')
+    assertEqual(await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('aria-current')])), [['Learn', 'page'], ['Playground', null]], 'the navigation marks the lessons')
+    assert(requests.every((path) => !/pyodide|worker/.test(path)), 'the map does not load Python')
+    assertEqual(await page.evaluate(() => document.cookie), '', 'no cookie')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    const sizes = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }))
+    assert(sizes.scrollWidth <= sizes.innerWidth, `no sideways scrolling at 390 px (${sizes.scrollWidth})`)
+    if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/learn-390.png`, fullPage: true })
+
+    // Only the lessons of the course have an address.
+    for (const path of ['/lesson/nope', '/lesson/Tokens', '/lesson']) assertEqual((await ctx.request.get(`${env.url}${path}`)).status(), 404, `${path} is not a page`)
+    assertEqual(problems, [], 'console problems')
+    await ctx.close()
+  })
+
+  suite.test('lessons: a lesson from the first step to the recap: a nudge, a wrong answer, an error, hints, the answer, a reload', async () => {
+    const ctx = await context()
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    const requests = []
+    page.on('request', (request) => requests.push(new URL(request.url()).pathname))
+    await page.goto(`${env.url}/learn`)
+    await page.locator('.learn-summary a').click()
+    await page.waitForURL(`${env.url}/lesson/tokens`)
+    await page.getByRole('heading', { level: 1, name: 'Text becomes tokens' }).waitFor()
+    assertEqual(await page.title(), 'Text becomes tokens · Notebook Lab', 'the title')
+    assertEqual(await page.locator('.page-meta').innerText(), 'Lesson 1 of 10 · about 6 minutes · Beginner', 'where the lesson is in the course')
+    assertEqual(await page.locator('.step').count(), 1, 'only the first step shows')
+    assertEqual(await page.locator('.steps-more').innerText(), '4 more steps after this one.', 'and how many follow')
+    assertEqual(await stepTitle(page), 'Step 1 of 5', 'the step')
+    assertEqual(await current(page).locator('.cm-content').innerText(), 'words = ...\nprint(words)', 'the starter is in the editor')
+
+    // The starter as it is: a nudge, and Python is not even started.
+    await current(page).locator('.step-run').click()
+    await current(page).locator('.step-feedback.is-info').waitFor()
+    assertIncludes(await current(page).locator('.step-feedback').innerText(), '...', 'the nudge names the gap')
+    assert(requests.every((path) => !path.includes('pyodide')), 'nothing was run')
+
+    // A wrong answer: the message of the check, in words.
+    await write(page, 'words = text')
+    await current(page).locator('.step-run').click()
+    await current(page).locator('.step-feedback.is-no').waitFor({ timeout: 60_000 })
+    assertEqual(oneLine(await current(page).locator('.step-feedback').innerText()), 'words should be a list. text.split() gives one.', 'what the check says')
+    assertEqual(await doneSteps(page), 0, 'the step is not done')
+
+    // A mistake that stops Python: the traceback, with the step's number, and no check.
+    await write(page, 'words = tex.split()')
+    await page.keyboard.press('Shift+Enter')
+    await current(page).locator('.step-feedback.is-error').waitFor()
+    const traceback = await current(page).locator('.output-error').innerText()
+    assertIncludes(traceback, "NameError: name 'tex' is not defined", 'the error of Python')
+    assertIncludes(traceback, '<cell [1]>', 'the traceback points at this step')
+    assertEqual(oneLine(await current(page).locator('.step-feedback').innerText()), 'Your code stopped with an error. The last line of the message below says what went wrong.', 'the feedback says where to look')
+
+    // Hints, one at a time.
+    await current(page).getByRole('button', { name: 'Hint', exact: true }).click()
+    assertEqual(await current(page).locator('.step-hints li').allInnerTexts(), ['A string has a method that cuts it at the spaces.'], 'the first hint')
+    await current(page).getByRole('button', { name: 'Another hint' }).click()
+    assertEqual((await current(page).locator('.step-hints li').allInnerTexts()).length, 2, 'the second hint')
+    assertEqual(await current(page).getByRole('button', { name: /hint/i }).count(), 0, 'there are two hints, and no button for a third')
+    if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/lesson-step.png`, fullPage: true })
+
+    // The right answer: the step is done, says so, and the next one opens with the keyboard in it.
+    await write(page, 'words = text.split()\nprint(words)')
+    await page.keyboard.press('Shift+Enter')
+    await waitDone(page, 1)
+    const first = page.locator('.step').first()
+    assertEqual((await first.locator('.output-text').innerText()).trim(), "['the', 'cat', 'sat', 'on', 'the', 'mat']", 'what the code printed')
+    assertIncludes(oneLine(await first.locator('.step-feedback.is-ok').innerText()), 'Six words, but "the" is there twice.', 'the step says what was found')
+    assertEqual(await page.locator('.step').count(), 2, 'the second step shows')
+    assertEqual(await stepTitle(page), 'Step 2 of 5', 'it is the current one')
+    assert(await current(page).evaluate((node) => node.contains(document.activeElement)), 'the keyboard is in the new step')
+    assert(await first.locator('.step-run').isHidden(), 'a finished step cannot be run again')
+
+    // "Show answer" shows one way to do it, and puts it in the editor on request.
+    await current(page).getByRole('button', { name: 'Show answer' }).click()
+    assertEqual(await current(page).locator('.step-answer-code').innerText(), 'vocab = sorted(set(words))\nprint(vocab)', 'the answer')
+    await current(page).getByRole('button', { name: 'Put it in the editor' }).click()
+    await current(page).locator('.step-run').click()
+    await waitDone(page, 2)
+
+    // A reload keeps the finished steps and their code. Python starts empty, so the next step
+    // needs what the earlier ones made: the page runs them again first.
+    await page.reload()
+    await current(page).locator('.cm-content').waitFor()
+    assertEqual(await doneSteps(page), 2, 'two steps are still done')
+    assertEqual(await page.locator('.step').first().locator('.cm-content').innerText(), 'words = text.split()\nprint(words)', 'with the code that passed')
+    assertEqual(await stepTitle(page), 'Step 3 of 5', 'the third step is next')
+    await write(page, 'word_to_id = {}\nfor i, word in enumerate(vocab):\n    word_to_id[word] = i\nprint(word_to_id)')
+    await page.keyboard.press('Shift+Enter')
+    await waitDone(page, 3)
+    assertEqual((await page.locator('.step').nth(2).locator('.output-text').innerText()).trim(), "{'cat': 0, 'mat': 1, 'on': 2, 'sat': 3, 'the': 4}", 'it used the vocabulary of step 2')
+
+    // What is typed for an unfinished step is kept too.
+    await write(page, 'def encode(text):\n    return []  # half done')
+    await page.waitForFunction((key) => localStorage.getItem(key)?.includes('half done'), STORE_KEY)
+    await page.reload()
+    await current(page).locator('.cm-content').waitFor()
+    assertIncludes(await current(page).locator('.cm-content').innerText(), 'half done', 'the draft is back')
+    await current(page).getByRole('button', { name: 'Start this step again' }).click()
+    assertIncludes(await current(page).locator('.cm-content').innerText(), 'ids = []', 'and the starter on request')
+
+    // The last two steps, and the end of the lesson.
+    assert(await page.locator('.lesson-end').isHidden(), 'no recap before the last step')
+    await passWithAnswer(page)
+    await passWithAnswer(page)
+    await page.locator('.lesson-end').waitFor()
+    assertEqual(await page.locator('.lesson-end h2').innerText(), 'Lesson finished', 'the end')
+    assertIncludes(await page.locator('.lesson-end').innerText(), 'You built a tokenizer', 'with the recap')
+    assertEqual(await page.locator('.steps-more').innerText(), '', 'nothing follows')
+    const next = page.locator('.lesson-end').getByRole('link', { name: 'Next: A model that counts' })
+    assertEqual(await next.getAttribute('href'), '/lesson/counting-next-words', 'the next lesson is offered')
+    if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/lesson-end.png`, fullPage: true })
+
+    // The map knows.
+    await page.locator('.lesson-end').getByRole('link', { name: 'All lessons' }).click()
+    await page.waitForURL(`${env.url}/learn`)
+    assertEqual(await mapState(page), { count: '1 of 10 lessons done', states: ['Text becomes tokens: Done'] }, 'one lesson done')
+    assertEqual(await page.locator('.learn-summary a').innerText(), 'Continue: A model that counts', 'and the second is next')
+    const saved = await stored(page)
+    assertEqual([saved.owner, Object.keys(saved.progress.lessons), saved.progress.lessons.tokens.steps.length, saved.progress.lessons.tokens.hints, saved.progress.lessons.tokens.revealed], [null, ['tokens'], 5, 2, 3], 'the progress is in this browser, and belongs to nobody')
+
+    // "Do this lesson again" starts it over, and it stays done on the map.
+    await page.goto(`${env.url}/lesson/tokens`)
+    await page.locator('.lesson-end').waitFor()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Do this lesson again' }).click()
+    await current(page).locator('.cm-content').waitFor()
+    assertEqual([await doneSteps(page), await page.locator('.step').count()], [0, 1], 'back at the first step')
+    assertEqual(await current(page).locator('.cm-content').innerText(), 'words = ...\nprint(words)', 'with the starter')
+    await page.goto(`${env.url}/learn`)
+    assertEqual(await mapState(page), { count: '1 of 10 lessons done', states: ['Text becomes tokens: Done'] }, 'a lesson that was finished once stays done')
+    assertEqual(problems, [], 'console problems')
+    await ctx.close()
+  })
+
+  suite.test('lessons: the second lesson passes with its own answers in the browser, at 390 px', async () => {
+    const ctx = await context({ viewport: { width: 390, height: 844 } })
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    await page.goto(`${env.url}/lesson/counting-next-words`)
+    await page.getByRole('heading', { level: 1, name: 'A model that counts' }).waitFor()
+    const total = Number(/of (\d+)/.exec(await stepTitle(page))[1])
+    for (let i = 0; i < total; i++) await passWithAnswer(page)
+    await page.locator('.lesson-end').waitFor()
+    assertEqual(await page.locator('.output-error').count(), 0, 'no step raised')
+    assertIncludes(await page.locator('.step').last().locator('.cell-outputs').innerText(), 'the cat sat on the cat sat on the', 'the model of the lesson writes its sentence')
+    const sizes = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      wide: Array.from(document.querySelectorAll('#app *'))
+        .filter((node) => node.getBoundingClientRect().right > window.innerWidth + 1 && !node.closest('.cm-scroller, pre, .output-rich, .table-wrap, .katex-display'))
+        .map((node) => `${node.tagName.toLowerCase()}.${node.className}`)
+        .slice(0, 5),
+    }))
+    assert(sizes.scrollWidth <= sizes.innerWidth, `no sideways scrolling at 390 px (${sizes.scrollWidth}; ${sizes.wide.join(', ')})`)
+    assertEqual(sizes.wide, [], 'nothing sticks out at 390 px')
+    if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/lesson-390.png`, fullPage: true })
+    assertEqual(problems, [], 'console problems')
+    await ctx.close()
+  })
+
+  // --- With an account ------------------------------------------------------------------------------
+
+  const base = env.site.url
+  const lea = { name: 'Lea Learner', email: 'lea@lab.test', password: 'learner password' }
+
+  /** A save of the progress to the account, answered by the server. */
+  const saved = (page) => page.waitForResponse((response) => new URL(response.url()).pathname === '/api/lessons/progress' && response.request().method() === 'PUT' && response.status() === 200)
+
+  async function signInFromHeader(page, who) {
+    await page.locator('.site-tools').getByRole('button', { name: 'Sign in' }).click()
+    const dialog = page.locator('dialog[open]')
+    await dialog.getByLabel('Email').fill(who.email)
+    await dialog.getByLabel('Password').fill(who.password)
+    await dialog.getByRole('button', { name: 'Sign in' }).click()
+    await page.locator('.account-link').waitFor()
+  }
+
+  suite.test('lessons: progress made without an account joins the account, follows it to another browser, and leaves this one on sign-out', async () => {
+    // --- A visitor does the first step, then makes an account -----------------------------------
+    const ctx = await context()
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    await page.goto(`${base}/lesson/tokens`)
+    await current(page).locator('.cm-content').waitFor()
+    await write(page, 'words = text.split()\nprint(words)')
+    await current(page).locator('.step-run').click()
+    await waitDone(page, 1)
+    await page.goto(`${base}/learn`)
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: ['Text becomes tokens: 1 of 5 steps'] }, 'one step done, as a visitor')
+    assertEqual(await page.locator('.lesson-save-note').innerText(), 'Your progress is saved in this browser. Create a free account to keep it on every device.', 'where it is saved, and the offer')
+
+    const firstSave = saved(page)
+    await page.locator('.lesson-save-note').getByRole('button', { name: 'Create a free account' }).click()
+    const dialog = page.locator('dialog[open]')
+    await dialog.getByRole('heading', { name: 'Create an account' }).waitFor()
+    assert(await dialog.locator('input[type=radio][value=student]').isChecked(), 'a student account')
+    await dialog.getByLabel('Your name').fill(lea.name)
+    await dialog.getByLabel('Email').fill(lea.email)
+    await dialog.getByLabel('Password').fill(lea.password)
+    await dialog.getByRole('button', { name: 'Create account' }).click()
+    await page.locator('.account-link').waitFor()
+    assertEqual(new URL(page.url()).pathname, '/learn', 'signing up keeps the learner on the lessons')
+    const answer = await (await firstSave).json()
+    assertEqual(answer.progress.lessons.tokens.steps, ['split'], 'the step went to the account')
+    await page.waitForFunction(() => document.querySelector('.lesson-save-note')?.textContent === 'Your progress is saved to your account.')
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: ['Text becomes tokens: 1 of 5 steps'] }, 'nothing was lost by signing up')
+    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'My courses', 'Playground'], 'the navigation of a learner with an account')
+    assertEqual(await page.locator('.brand').getAttribute('href'), '/learn', 'for a learner the brand leads to the lessons')
+    const mine = await stored(page)
+    assert(typeof mine.owner === 'string' && mine.dirty === false, 'the browser knows whose progress it holds, and that the account has it')
+
+    // --- The same person in another browser ------------------------------------------------------
+    const ctx2 = await context()
+    const page2 = await ctx2.newPage()
+    const problems2 = watch(page2)
+    await page2.goto(`${base}/learn`)
+    assertEqual(await mapState(page2), { count: '0 of 10 lessons done', states: [] }, 'a new browser starts empty')
+    await signInFromHeader(page2, lea)
+    await page2.waitForFunction(() => document.querySelector('.lesson-card')?.dataset.state === 'started')
+    assertEqual(await mapState(page2), { count: '0 of 10 lessons done', states: ['Text becomes tokens: 1 of 5 steps'] }, 'the progress came with the account')
+    await page2.locator('.lesson-card').getByRole('link', { name: 'Text becomes tokens' }).click()
+    await current(page2).locator('.cm-content').waitFor()
+    assertEqual(await page2.locator('.step').first().locator('.cm-content').innerText(), 'words = text.split()\nprint(words)', 'with the code that passed on the other browser')
+    assertEqual(await stepTitle(page2), 'Step 2 of 5', 'and the next step is open')
+    // The second step needs `words` from the first, which ran in another browser: it is run again here.
+    const secondSave = saved(page2)
+    await passWithAnswer(page2)
+    assertEqual((await (await secondSave).json()).progress.lessons.tokens.steps, ['split', 'vocabulary'], 'both steps are in the account')
+
+    // --- Back on the first browser -----------------------------------------------------------------
+    // It still holds one step. The lesson opens with that, and the second step arrives from the account.
+    await page.goto(`${base}/lesson/tokens`)
+    await waitDone(page, 2)
+    assertEqual(await page.locator('.step').nth(1).locator('.cm-content').innerText(), 'vocab = sorted(set(words))\nprint(vocab)', 'the step done on the other browser, with its code')
+    assertEqual(await stepTitle(page), 'Step 3 of 5', 'the third step is the one to work on')
+    // It needs `vocab`, which this browser's Python never made: the finished steps are run first.
+    // The connection fails just then, so the account does not get the third step.
+    await page.route('**/api/lessons/progress', (route) => route.abort())
+    await passWithAnswer(page)
+    await page.waitForFunction((key) => JSON.parse(localStorage.getItem(key)).dirty === true, STORE_KEY)
+    await page.unroute('**/api/lessons/progress')
+
+    // Signing out first sends what the account does not have yet, then takes the progress out of this browser.
+    await page.goto(`${base}/account`)
+    const waiting = await stored(page)
+    assertEqual([waiting.progress.lessons.tokens.steps.length, waiting.dirty], [3, true], 'the browser holds three steps, and the third is still waiting to be sent')
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await page.waitForURL(`${base}/`)
+    assertEqual(await stored(page), null, 'signed out, the browser holds no progress')
+    await page.goto(`${base}/learn`)
+    await page.locator('.lesson-card').first().waitFor()
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: [] }, 'and shows none')
+    assertEqual(await stored(page), null, 'visiting the lessons does not bring it back')
+    // Signing in brings it back.
+    await signInFromHeader(page, lea)
+    await page.waitForFunction(() => document.querySelector('.lesson-state')?.textContent === '3 of 5 steps')
+    assertEqual(problems.filter((line) => !line.includes('net::ERR_FAILED')), [], 'console problems, apart from the connection that this test cut')
+    assertEqual(problems2, [], 'console problems in the second browser')
+    await ctx.close()
+    await ctx2.close()
+  })
+
+  suite.test('lessons: what another account left in a browser is not given to the next person', async () => {
+    const ctx = await context()
+    const left = {
+      owner: 'somebody-else',
+      dirty: true,
+      progress: { version: 1, resetAt: 0, lessons: { tokens: { steps: ['split', 'vocabulary'], code: { split: { text: 'words = text.split()', at: 5 } }, hints: 0, revealed: 0, startedAt: 5 } } },
+    }
+    await ctx.addInitScript(([key, value]) => localStorage.getItem(key) ?? localStorage.setItem(key, value), [STORE_KEY, JSON.stringify(left)])
+    const page = await ctx.newPage()
+    const problems = watch(page)
+    await page.goto(`${base}/learn`)
+    await page.locator('.lesson-card').first().waitFor()
+    // Until somebody signs in, the browser shows what it holds.
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: ['Text becomes tokens: 2 of 5 steps'] }, 'the leftovers show')
+    const firstSave = saved(page)
+    await page.locator('.site-tools').getByRole('button', { name: 'Sign in' }).click()
+    const dialog = page.locator('dialog[open]')
+    await dialog.getByRole('button', { name: 'Create an account' }).click()
+    await dialog.getByLabel('Your name').fill('Nora Next')
+    await dialog.getByLabel('Email').fill('nora@lab.test')
+    await dialog.getByLabel('Password').fill('another password')
+    await dialog.getByRole('button', { name: 'Create account' }).click()
+    await page.locator('.account-link').waitFor()
+    assertEqual((await (await firstSave).json()).progress.lessons, {}, 'nothing of it goes to the new account')
+    await page.waitForFunction(() => document.querySelector('.lesson-save-note')?.textContent === 'Your progress is saved to your account.')
+    assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: [] }, 'the new person starts empty')
+    assertEqual(problems, [], 'console problems')
+    await ctx.close()
+  })
+}

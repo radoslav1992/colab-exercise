@@ -9,9 +9,9 @@
  * code of the steps that are already done run again, quietly.
  */
 import type { EditorView } from '@codemirror/view'
-import { accountsAvailable, currentUser } from '../session.ts'
+import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { findLesson, lessonNumber, LESSONS, nextLesson, trackOf } from '../learn/content.ts'
-import { completeStep, lessonProgress, noteAnswerShown, noteHint, restartLesson, saveCode, startLesson } from '../learn/store.ts'
+import { completeStep, lessonProgress, noteAnswerShown, noteHint, onProgress, restartLesson, saveCode, startLesson } from '../learn/store.ts'
 import { CHECK_PRELUDE, type Lesson, type Step } from '../learn/types.ts'
 import { renderMarkdown } from '../notebook/markdown.ts'
 import type { Output } from '../notebook/ipynb.ts'
@@ -221,6 +221,13 @@ export class LessonView implements View {
   private primed = false
   private busy = false
   private destroyed = false
+  /** Which step the page shows as the one to work on, as it was last drawn (see `position`). */
+  private drawn = ''
+  /** A change to the progress that this page is making itself, and shows itself. */
+  private own = false
+  /** Progress arrived from the account while a step was running: it is shown when the run is over. */
+  private waiting = false
+  private readonly stops: Array<() => void> = []
 
   constructor(slug: string) {
     const lesson = findLesson(slug)
@@ -231,6 +238,28 @@ export class LessonView implements View {
     this.runtime = new Runtime({ status: (status, state, detail) => this.showStatus(status, state, detail) })
     this.build()
     startLesson(lesson.slug)
+    // Steps finished on another device arrive from the account a moment after the page opens.
+    this.stops.push(onProgress(() => this.progressChanged()))
+    // Signing in or out, and learning whether this site has accounts, changes what the end of the lesson offers.
+    this.stops.push(onSessionChange(() => !this.destroyed && this.drawEnd(this.position().endsWith(':-1'))))
+  }
+
+  /** The step to work on (-1: all are done) and the last restart: what decides which steps the page shows. */
+  private position(): string {
+    const progress = lessonProgress(this.lesson.slug)
+    return `${progress.restartedAt ?? 0}:${this.lesson.steps.findIndex((step) => !progress.steps.includes(step.id))}`
+  }
+
+  /** The progress changed. If that moved the lesson on without this page (another device, another account's leftovers removed), draw it again. */
+  private progressChanged(): void {
+    if (this.destroyed || this.own || this.position() === this.drawn) return
+    if (this.busy) {
+      this.waiting = true
+      return
+    }
+    // Python here has not run the steps that were done elsewhere.
+    this.primed = false
+    this.drawSteps(false)
   }
 
   private build(): void {
@@ -267,6 +296,7 @@ export class LessonView implements View {
     const left = this.lesson.steps.length - shown.length
     this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
     this.moreEl.hidden = left <= 0
+    this.drawn = this.position()
     this.drawEnd(current < 0)
     if (focus && current >= 0) this.steps[current].focus()
   }
@@ -290,7 +320,9 @@ export class LessonView implements View {
 
   private restart(): void {
     if (!window.confirm('Start this lesson again from its first step? What you typed in it is removed.')) return
+    this.own = true
     restartLesson(this.lesson.slug)
+    this.own = false
     this.runtime.stop()
     this.primed = false
     this.drawSteps(true)
@@ -370,7 +402,10 @@ export class LessonView implements View {
       const failed = await this.quiet(step.check)
       if (this.destroyed) return
       if (!failed) {
+        this.own = true
         completeStep(this.lesson.slug, step.id, code, this.lesson.steps.length)
+        this.own = false
+        this.drawn = this.position()
         view.markDone()
         this.advance()
       } else if (failed.ename === 'AssertionError') {
@@ -381,6 +416,10 @@ export class LessonView implements View {
     } finally {
       this.busy = false
       if (!this.destroyed) view.setRunning(false)
+      if (this.waiting) {
+        this.waiting = false
+        this.progressChanged()
+      }
     }
   }
 
@@ -406,6 +445,7 @@ export class LessonView implements View {
 
   destroy(): void {
     this.destroyed = true
+    for (const stop of this.stops) stop()
     this.runtime.dispose()
     for (const view of this.steps) view.destroy()
     this.steps = []

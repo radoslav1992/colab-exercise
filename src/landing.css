@@ -443,6 +443,58 @@
 
 /* What students can run */
 
+/* The lessons: one card per track, with its lessons as a numbered list. */
+.track-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+
+.track {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.track > .doodle {
+  width: 200px;
+  height: 110px;
+  margin-bottom: 12px;
+}
+
+.track > p {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.track ol {
+  margin: 12px 0 0;
+  padding-left: 1.6em;
+  line-height: 1.9;
+}
+
+.track ol li::marker {
+  color: var(--muted);
+  font: 500 0.85em var(--mono);
+}
+
+.track a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--hl-edge);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.track a:hover {
+  text-decoration-thickness: 3px;
+}
+
 .topic-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -769,6 +821,11 @@
 @media (max-width: 900px) {
   .topic-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .track-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
   }
 
   .facts-inner {

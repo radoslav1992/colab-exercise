@@ -3,7 +3,7 @@
  * learner has done. It needs no account: progress is in this browser, and for somebody who is
  * signed in also in their account (src/learn/store.ts).
  */
-import { accountsAvailable, currentUser } from '../session.ts'
+import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { LESSONS, TRACKS, findLesson } from '../learn/content.ts'
 import { getProgress, getSyncState, onProgress } from '../learn/store.ts'
 import type { Lesson } from '../learn/types.ts'
@@ -25,13 +25,14 @@ function stateOf(lesson: Lesson): { state: LessonState; steps: number } {
 
 export class LearnView implements View {
   readonly root = el('main', { class: 'page learn-page' })
-  private readonly stop: () => void
+  private readonly stops: Array<() => void>
 
   constructor() {
     this.root.id = 'main'
     document.title = 'Learn · Notebook Lab'
     this.draw()
-    this.stop = onProgress(() => this.draw())
+    // Progress can arrive from the account, and whether this site has accounts is known a moment after the page opens.
+    this.stops = [onProgress(() => this.draw()), onSessionChange(() => this.draw())]
   }
 
   private draw(): void {
@@ -112,7 +113,7 @@ export class LearnView implements View {
   }
 
   destroy(): void {
-    this.stop()
+    for (const stop of this.stops) stop()
     this.root.remove()
   }
 }
