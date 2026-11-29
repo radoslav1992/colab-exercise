@@ -142,7 +142,9 @@ describe('the landing page and the other documents', () => {
     // Every link that signs somebody in or up is one of those controls, or inside one.
     const links = [...landing.matchAll(/<a\b[^>]*href="\/courses[^"]*"[^>]*>/g)].map(([tag]) => tag)
     const outside = links.filter((tag) => !tag.includes('data-account='))
-    expect(outside).toEqual(['<a class="button primary" href="/courses?auth=signup&amp;role=teacher">'])
+    // Two links are inside a control: the line for teachers at the top, and the call under "How it works for a teacher".
+    expect(outside).toEqual(['<a href="/courses?auth=signup&amp;role=teacher">', '<a class="button primary" href="/courses?auth=signup&amp;role=teacher">'])
+    expect(landing).toMatch(/<p class="hero-teachers" data-account="out" hidden>[^<]*<a href="\/courses\?auth=signup&amp;role=teacher">/)
     expect(landing).toMatch(/<p class="calls" data-account="out" hidden>\s*<a class="button primary" href="\/courses\?auth=signup&amp;role=teacher">/)
   })
 

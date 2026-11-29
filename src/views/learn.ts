@@ -1,8 +1,15 @@
 /**
- * The course map (/learn): the tracks of the self-paced course, their lessons, and what this
- * learner has done. It needs no account: progress is in this browser, and for somebody who is
- * signed in also in their account (src/learn/store.ts).
+ * The course (/learn): the tracks of the self-paced lessons, their lessons, and what this learner
+ * has done. It needs no account: progress is in this browser, and for somebody who is signed in
+ * also in their account (src/learn/store.ts).
+ *
+ * The page is laid out like the course page of Cell by Cell: how far the learner is and where to
+ * continue at the top, then each track with its drawing and its own progress, and the lessons as
+ * cards.
  */
+import attentionArt from '../doodles/attention.svg?raw'
+import languageModelArt from '../doodles/language-model.svg?raw'
+import sparkleArt from '../doodles/sparkle.svg?raw'
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { LESSONS, TRACKS, findLesson } from '../learn/content.ts'
 import { getProgress, getSyncState, onProgress } from '../learn/store.ts'
@@ -15,12 +22,49 @@ import type { View } from './notebook.ts'
 
 type LessonState = 'done' | 'started' | 'new'
 
+/** The drawing of each track, by the name in src/learn/tracks.ts. */
+const ART: Record<string, string> = { 'language-model': languageModelArt, sparkle: sparkleArt, attention: attentionArt }
+
 function stateOf(lesson: Lesson): { state: LessonState; steps: number } {
   const progress = getProgress().lessons[lesson.slug]
   // A lesson that was finished once stays done, also while it is being done again.
   if (progress?.completedAt) return { state: 'done', steps: lesson.steps.length }
   const steps = progress ? lesson.steps.filter((step) => progress.steps.includes(step.id)).length : 0
-  return { state: steps > 0 || progress?.startedAt ? 'started' : 'new', steps }
+  // Only a finished step starts a lesson: having looked at it does not.
+  return { state: steps > 0 ? 'started' : 'new', steps }
+}
+
+/** Markup of this project's own (a drawing, the ring), never anything a person typed. */
+function fromMarkup(markup: string): Element {
+  const holder = document.createElement('template')
+  holder.innerHTML = markup
+  return holder.content.firstElementChild as Element
+}
+
+/** Hidden from screen readers: the text next to it says the same in words. */
+function decoration<T extends Element>(node: T): T {
+  node.setAttribute('aria-hidden', 'true')
+  return node
+}
+
+/** A ring that is filled as far as `share` (0 to 1), with a few characters in the middle. */
+function ring(share: number, label: string): HTMLElement {
+  const size = 64
+  const stroke = 7
+  const radius = (size - stroke) / 2
+  const around = 2 * Math.PI * radius
+  const filled = Math.max(0, Math.min(1, share))
+  const circle = (name: string, extra = '') => `<circle class="${name}" cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="none" stroke-width="${stroke}"${extra}/>`
+  const dash = ` stroke-dasharray="${around.toFixed(2)}" stroke-dashoffset="${(around * (1 - filled)).toFixed(2)}"`
+  const svg = fromMarkup(`<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${circle('ring-bg')}${circle('ring-fg', dash)}</svg>`)
+  return decoration(el('span', { class: 'ring-wrap' }, [svg, el('span', { class: 'ring-label' }, [label])]))
+}
+
+/** A bar that is filled as far as `share` (0 to 1). */
+function bar(share: number): HTMLElement {
+  const fill = el('span')
+  fill.style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`
+  return decoration(el('span', { class: 'progress-bar' }, [fill]))
 }
 
 export class LearnView implements View {
@@ -36,53 +80,79 @@ export class LearnView implements View {
   }
 
   private draw(): void {
-    const done = LESSONS.filter((lesson) => stateOf(lesson).state === 'done').length
-    const next = LESSONS.find((lesson) => stateOf(lesson).state !== 'done')
-    const started = LESSONS.some((lesson) => stateOf(lesson).state !== 'new')
+    const states = new Map(LESSONS.map((lesson) => [lesson.slug, stateOf(lesson)]))
+    const stateFor = (lesson: Lesson) => states.get(lesson.slug)!
+    const done = LESSONS.filter((lesson) => stateFor(lesson).state === 'done').length
+    const next = LESSONS.find((lesson) => stateFor(lesson).state !== 'done')
+    const begun = LESSONS.some((lesson) => stateFor(lesson).state !== 'new')
 
     const summary = el('div', { class: 'learn-summary' }, [
-      el('p', { class: 'learn-count' }, [el('strong', {}, [String(done)]), ` of ${LESSONS.length} lessons done`]),
-      next
-        ? link({ view: 'lesson', slug: next.slug }, `${started ? 'Continue' : 'Start'}: ${next.title}`, 'button primary')
-        : el('p', { class: 'learn-all-done' }, ['You have finished every lesson.']),
+      ring(done / LESSONS.length, `${Math.round((done / LESSONS.length) * 100)}%`),
+      el('div', { class: 'learn-summary-text' }, [
+        el('p', { class: 'learn-count' }, [el('strong', {}, [`${done} of ${LESSONS.length} lessons done`])]),
+        next
+          ? link({ view: 'lesson', slug: next.slug }, `${begun ? 'Continue' : 'Start'}: ${next.title}`, 'button primary')
+          : el('p', { class: 'learn-all-done' }, ['You have finished every lesson.']),
+      ]),
     ])
+
+    const intro = el('div', { class: 'learn-hero-text' }, [
+      el('h1', {}, ['Learn how AI works by building it']),
+      el('p', { class: 'learn-lead' }, [
+        `${TRACKS.length} tracks and ${LESSONS.length} bite-sized lessons in real Python that runs in your browser. Go in order or jump to whatever you need today. Every step is checked as you go, with hints when you are stuck.`,
+      ]),
+    ])
+    // The other half of the site, for whoever teaches. It needs accounts.
+    if (accountsAvailable()) {
+      const teachers = el('a', { href: '/#teachers' }, ['For teachers'])
+      intro.append(el('p', { class: 'learn-teachers' }, ['Teaching a class? ', teachers, ': set notebooks as assignments, and see and grade what your students hand in.']))
+    }
 
     const tracks = TRACKS.map((track) => {
       const lessons = track.lessons.flatMap((slug) => findLesson(slug) ?? [])
       const items = lessons.map((lesson) => {
-        const { state, steps } = stateOf(lesson)
-        const title = link({ view: 'lesson', slug: lesson.slug }, lesson.title)
+        const { state, steps } = stateFor(lesson)
         const status =
           state === 'done'
             ? el('span', { class: 'lesson-state is-done' }, [icon('check'), 'Done'])
             : state === 'started'
               ? el('span', { class: 'lesson-state is-started' }, [`${steps} of ${lesson.steps.length} steps`])
-              : null
+              : el('span', { class: 'lesson-time' }, [`${lesson.minutes} min`])
+        const tags = el('ul', { class: 'lesson-tags' }, [
+          el('li', { class: `tag level-${lesson.level.toLowerCase()}` }, [lesson.level]),
+          ...lesson.concepts.slice(0, 3).map((concept) => el('li', { class: 'tag' }, [concept])),
+        ])
         const item = el('li', { class: 'lesson-card' }, [
-          el('span', { class: 'lesson-number' }, [String(LESSONS.indexOf(lesson) + 1)]),
-          el('div', { class: 'lesson-card-body' }, [
-            el('h3', {}, [title, status]),
-            el('p', { class: 'lesson-summary' }, [lesson.summary]),
-            el('p', { class: 'card-meta' }, [`${lesson.steps.length} steps · about ${lesson.minutes} minutes · ${lesson.level}`]),
-          ]),
+          el('div', { class: 'lesson-card-top' }, [el('span', { class: 'lesson-number' }, [String(LESSONS.indexOf(lesson) + 1)]), status]),
+          // The link covers the whole card (src/styles.css).
+          el('h3', {}, [link({ view: 'lesson', slug: lesson.slug }, lesson.title)]),
+          el('p', { class: 'lesson-summary' }, [lesson.summary]),
+          tags,
         ])
         item.dataset.state = state
         return item
       })
-      const doneHere = lessons.filter((lesson) => stateOf(lesson).state === 'done').length
-      return el('section', { class: 'page-section learn-track' }, [
-        el('div', { class: 'learn-track-head' }, [el('h2', {}, [track.title]), el('span', { class: 'card-meta' }, [`${doneHere} of ${lessons.length} done`])]),
-        el('p', { class: 'learn-track-text' }, [track.description]),
-        el('ol', { class: 'lesson-list' }, items),
+      const doneHere = lessons.filter((lesson) => stateFor(lesson).state === 'done').length
+      const art = ART[track.doodle] ? decoration(fromMarkup(ART[track.doodle])) : null
+      art?.classList.add('learn-track-art')
+      const section = el('section', { class: 'learn-track' }, [
+        el('header', { class: 'learn-track-head' }, [
+          art,
+          el('div', { class: 'learn-track-title' }, [el('h2', {}, [track.title]), el('p', { class: 'learn-track-text' }, [track.description])]),
+          el('p', { class: 'track-progress' }, [
+            el('span', { class: 'visually-hidden' }, [`${doneHere} of ${lessons.length} lessons done`]),
+            decoration(el('span', { class: 'track-count' }, [`${doneHere}/${lessons.length}`])),
+            bar(lessons.length ? doneHere / lessons.length : 0),
+          ]),
+        ]),
+        el('ol', { class: 'lesson-grid' }, items),
       ])
+      section.dataset.track = track.id
+      return section
     })
 
     this.root.replaceChildren(
-      el('h1', {}, ['Learn how AI works by building it']),
-      el('p', { class: 'learn-lead' }, [
-        'Short lessons in real Python that runs in your browser. Every step is checked as you go, with hints when you are stuck. Nothing to install, and no account needed.',
-      ]),
-      summary,
+      el('header', { class: 'learn-hero' }, [intro, summary]),
       ...tracks,
       this.saveNote(),
       el('p', { class: 'learn-more' }, ['Want the long version, with real models on your own graphics card? The ', link({ view: 'playground' }, 'playground'), ' has six full notebooks.']),

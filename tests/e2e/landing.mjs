@@ -241,11 +241,12 @@ export function register(suite, env) {
     const problems = watch(page)
     await page.goto(`${base}/`)
     await settled(page)
-    assertEqual(await accountControls(page), ['Sign in', 'Create a teacher account', 'Create an account', 'Sign in'], 'the controls of a visitor')
+    assertEqual(await accountControls(page), ['Sign in', 'Create a teacher account', 'Create a teacher account', 'Create an account', 'Sign in'], 'the controls of a visitor')
     assert(await page.locator('section.join').isVisible(), '"Got a join code?" shows')
 
     // "Create a teacher account": the dialog opens over the page it leads to, with "teacher" chosen.
-    await page.locator('#teachers').getByRole('link', { name: 'Create a teacher account' }).click()
+    assert(await page.locator('.hero-teachers').isVisible(), 'the top of the page speaks to teachers too')
+    await page.locator('.hero').getByRole('link', { name: 'Create a teacher account' }).click()
     const dialog = page.locator('dialog[open]')
     await dialog.getByRole('heading', { name: 'Create an account' }).waitFor()
     assertEqual(new URL(page.url()).pathname + new URL(page.url()).search, '/courses', 'the request is taken out of the address')
@@ -364,6 +365,7 @@ export function register(suite, env) {
         'Dark',
         'Start the first lesson',
         'All lessons',
+        'Create a teacher account',
         ...LESSONS.map(([title]) => title),
         'See all lessons',
         '01 Speech to text',
@@ -406,6 +408,7 @@ export function registerWithoutAccounts(suite, env, site) {
     assertEqual(await page.getByRole('link', { name: /Sign in|Create an? .*account|My courses/ }).count(), 0, 'none that a screen reader finds either')
     assert(!(await page.locator('section.join').isVisible()), '"Got a join code?" is not shown where nobody can join')
     assert(await page.getByRole('link', { name: 'Start the first lesson' }).isVisible(), 'the lessons are offered')
+    assert(await page.locator('.hero-teachers').isHidden(), 'no word about teacher accounts where there are none')
     assert(await page.getByRole('heading', { name: 'How it works for a teacher' }).isVisible(), 'the page still says what the product does')
     assertEqual(problems.filter((line) => !site.expected.some((pattern) => pattern.test(line))), [], 'console problems')
     await page.locator('.site-nav').getByRole('link', { name: 'Playground' }).click()
@@ -416,6 +419,7 @@ export function registerWithoutAccounts(suite, env, site) {
     await page.goto(`${site.url}/learn`)
     await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
     assertEqual(await page.locator('.lesson-save-note').innerText(), 'Your progress is saved in this browser.', 'where progress is kept, without the offer of an account')
+    assertEqual(await page.locator('.learn-teachers').count(), 0, 'and no word about teaching, which needs accounts')
     await page.locator('.lesson-card').getByRole('link', { name: 'Text becomes tokens' }).click()
     await page.waitForSelector('.lesson-page .step')
     assertEqual(new URL(page.url()).pathname, '/lesson/tokens', 'the first lesson')

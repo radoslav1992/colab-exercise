@@ -213,6 +213,8 @@ export class LessonView implements View {
   private readonly lesson: Lesson
   private readonly runtime: Runtime
   private readonly statusEl = el('p', { class: 'lesson-runtime' })
+  /** How many steps are done, as a bar and a count, under the title. */
+  private readonly progressEl = el('p', { class: 'lesson-progress' })
   private readonly stepsEl = el('ol', { class: 'steps' })
   private readonly moreEl = el('p', { class: 'steps-more' })
   private readonly endEl = el('section', { class: 'lesson-end' })
@@ -266,10 +268,15 @@ export class LessonView implements View {
     const { lesson } = this
     const track = trackOf(lesson.slug)
     const crumbs = el('p', { class: 'crumbs' }, [link({ view: 'learn' }, 'Learn'), track ? ` › ${track.title}` : ''])
-    const meta = el('p', { class: 'page-meta' }, [`Lesson ${lessonNumber(lesson.slug)} of ${LESSONS.length} · about ${lesson.minutes} minutes · ${lesson.level}`])
+    // Where the lesson is in the course, its level and how long it takes, as on its card.
+    const meta = el('ul', { class: 'lesson-tags lesson-meta' }, [
+      el('li', { class: 'tag' }, [`Lesson ${lessonNumber(lesson.slug)} of ${LESSONS.length}`]),
+      el('li', { class: `tag level-${lesson.level.toLowerCase()}` }, [lesson.level]),
+      el('li', { class: 'tag' }, [`${lesson.minutes} min`]),
+    ])
     this.statusEl.setAttribute('role', 'status')
     this.endEl.hidden = true
-    this.root.append(crumbs, el('h1', {}, [lesson.title]), meta, markdown(lesson.intro, 'lesson-intro'))
+    this.root.append(crumbs, el('h1', {}, [lesson.title]), meta, this.progressEl, markdown(lesson.intro, 'lesson-intro'))
     if (lesson.setup.trim()) {
       // What has already run, so that the names the steps use are no mystery.
       const setup = el('details', { class: 'lesson-setup' }, [
@@ -282,6 +289,21 @@ export class LessonView implements View {
     this.root.append(this.stepsEl, this.moreEl, this.statusEl, this.endEl)
     this.showStatus(null, 'stopped')
     this.drawSteps(false)
+  }
+
+  /** The bar under the title: how many of the lesson's steps are done. */
+  private drawProgress(): void {
+    const progress = lessonProgress(this.lesson.slug)
+    const total = this.lesson.steps.length
+    const done = this.lesson.steps.filter((step) => progress.steps.includes(step.id)).length
+    const fill = el('span')
+    fill.style.width = `${Math.round((done / total) * 100)}%`
+    const track = el('span', { class: 'progress-bar' }, [fill])
+    const count = el('span', { class: 'lesson-progress-count' }, [`${done}/${total}`])
+    // The sentence is for screen readers; the bar and the count show the same.
+    track.setAttribute('aria-hidden', 'true')
+    count.setAttribute('aria-hidden', 'true')
+    this.progressEl.replaceChildren(el('span', { class: 'visually-hidden' }, [`${done} of ${total} steps done`]), track, count)
   }
 
   /** Show the steps that are done and the one to work on. `focus` puts the keyboard into that one. */
@@ -297,6 +319,7 @@ export class LessonView implements View {
     this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
     this.moreEl.hidden = left <= 0
     this.drawn = this.position()
+    this.drawProgress()
     this.drawEnd(current < 0)
     if (focus && current >= 0) this.steps[current].focus()
   }
@@ -425,6 +448,7 @@ export class LessonView implements View {
 
   /** After a step is done: show the next one below it, or the end of the lesson. */
   private advance(): void {
+    this.drawProgress()
     const done = new Set(lessonProgress(this.lesson.slug).steps)
     const next = this.lesson.steps.find((step) => !done.has(step.id))
     if (!next) {

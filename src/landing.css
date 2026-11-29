@@ -145,6 +145,25 @@
   font-size: 0.94rem;
 }
 
+/* For whoever teaches: a line of its own under the calls for learners. */
+.hero-teachers {
+  max-width: 34em;
+  margin-top: 18px !important;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.hero-teachers[hidden] {
+  display: none;
+}
+
+.hero-teachers a {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* The notebook, and the notes around it. */
 .hero-visual {
   position: relative;

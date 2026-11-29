@@ -63,7 +63,7 @@ const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(
 export function register(suite, env) {
   const context = (options = {}) => env.browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, ...options })
 
-  suite.test('lessons: the map lists ten lessons in three tracks without starting Python, and fits a phone', async () => {
+  suite.test('lessons: the course page shows three tracks and ten lessons as cards, with progress, without starting Python, and fits a phone', async () => {
     const ctx = await context()
     const page = await ctx.newPage()
     const problems = watch(page)
@@ -79,16 +79,33 @@ export function register(suite, env) {
     assertEqual(await page.locator('.learn-track').evaluateAll((tracks) => tracks.map((track) => track.querySelectorAll('.lesson-card').length)), [5, 3, 2], 'ten lessons')
     assertEqual(await page.locator('.lesson-number').allInnerTexts(), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], 'numbered through')
     assertEqual(await mapState(page), { count: '0 of 10 lessons done', states: [] }, 'nothing is done yet')
-    assertEqual(oneLine(await page.locator('.lesson-card').first().innerText()), '1 Text becomes tokens Cut a sentence into pieces and give every piece a number, the way a language model reads text. 5 steps · about 6 minutes · Beginner', 'a card says what the lesson is and how long it takes')
+    // A card: the lesson's number, how long it takes, what it is about, its level and its ideas.
+    const card = page.locator('.lesson-card').first()
+    assertEqual(
+      [await card.locator('.lesson-number').innerText(), await card.locator('.lesson-time').innerText(), await card.locator('h3').innerText(), await card.locator('.lesson-summary').innerText()],
+      ['1', '6 min', 'Text becomes tokens', 'Cut a sentence into pieces and give every piece a number, the way a language model reads text.'],
+      'a card says what the lesson is and how long it takes',
+    )
+    assertEqual(await card.locator('.lesson-tags .tag').allInnerTexts(), ['Beginner', 'tokens', 'vocabulary', 'encode'], 'with its level and its ideas')
+    // Progress: a ring for the course, a count and a bar for each track, and the same in words for screen readers.
+    assertEqual(await page.locator('.ring-label').innerText(), '0%', 'the ring')
+    assertEqual(await page.locator('.track-count').allInnerTexts(), ['0/5', '0/3', '0/2'], 'each track counts its lessons')
+    assertEqual(await page.locator('.track-progress .visually-hidden').allTextContents(), ['0 of 5 lessons done', '0 of 3 lessons done', '0 of 2 lessons done'], 'in words too')
+    assertEqual(await page.locator('.learn-track-head > svg.learn-track-art[aria-hidden=true]').count(), 3, 'every track has its drawing, as decoration')
+    assertEqual(await page.locator('.learn-track').first().locator('.lesson-card').evaluateAll((cards) => new Set(cards.map((node) => Math.round(node.getBoundingClientRect().left))).size), 3, 'the cards stand three in a row at 1280 px')
+    // The other half of the site is one link away.
+    assertEqual(await page.locator('.learn-teachers a').getAttribute('href'), '/#teachers', 'teachers are pointed to their part')
     const start = page.locator('.learn-summary a')
     assertEqual([await start.innerText(), await start.getAttribute('href')], ['Start: Text becomes tokens', '/lesson/tokens'], 'the button leads to the first lesson')
     assertEqual(await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('aria-current')])), [['Learn', 'page'], ['Playground', null]], 'the navigation marks the lessons')
     assert(requests.every((path) => !/pyodide|worker/.test(path)), 'the map does not load Python')
     assertEqual(await page.evaluate(() => document.cookie), '', 'no cookie')
 
+    if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/learn-1280.png`, fullPage: true })
     await page.setViewportSize({ width: 390, height: 844 })
     const sizes = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }))
     assert(sizes.scrollWidth <= sizes.innerWidth, `no sideways scrolling at 390 px (${sizes.scrollWidth})`)
+    assertEqual(await page.locator('.learn-track').first().locator('.lesson-card').evaluateAll((cards) => new Set(cards.map((node) => Math.round(node.getBoundingClientRect().left))).size), 1, 'one card per row on a phone')
     if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/learn-390.png`, fullPage: true })
 
     // Only the lessons of the course have an address.
@@ -108,7 +125,8 @@ export function register(suite, env) {
     await page.waitForURL(`${env.url}/lesson/tokens`)
     await page.getByRole('heading', { level: 1, name: 'Text becomes tokens' }).waitFor()
     assertEqual(await page.title(), 'Text becomes tokens · Notebook Lab', 'the title')
-    assertEqual(await page.locator('.page-meta').innerText(), 'Lesson 1 of 10 · about 6 minutes · Beginner', 'where the lesson is in the course')
+    assertEqual(await page.locator('.lesson-meta .tag').allInnerTexts(), ['Lesson 1 of 10', 'Beginner', '6 min'], 'where the lesson is in the course, its level and its length')
+    assertEqual([await page.locator('.lesson-progress-count').innerText(), await page.locator('.lesson-progress .visually-hidden').textContent()], ['0/5', '0 of 5 steps done'], 'no step is done yet')
     assertEqual(await page.locator('.step').count(), 1, 'only the first step shows')
     assertEqual(await page.locator('.steps-more').innerText(), '4 more steps after this one.', 'and how many follow')
     assertEqual(await stepTitle(page), 'Step 1 of 5', 'the step')
@@ -152,6 +170,9 @@ export function register(suite, env) {
     assertEqual((await first.locator('.output-text').innerText()).trim(), "['the', 'cat', 'sat', 'on', 'the', 'mat']", 'what the code printed')
     assertIncludes(oneLine(await first.locator('.step-feedback.is-ok').innerText()), 'Six words, but "the" is there twice.', 'the step says what was found')
     assertEqual(await page.locator('.step').count(), 2, 'the second step shows')
+    assertEqual(await page.locator('.lesson-progress-count').innerText(), '1/5', 'the bar under the title moves on')
+    // The line of steps down the left: a tick for the one that is done, the number for the one to do.
+    assertEqual(await page.locator('.step').evaluateAll((steps) => steps.map((node) => getComputedStyle(node, '::before').content)), ['"✓"', 'counter(step)'], 'a tick and a number')
     assertEqual(await stepTitle(page), 'Step 2 of 5', 'it is the current one')
     assert(await current(page).evaluate((node) => node.contains(document.activeElement)), 'the keyboard is in the new step')
     assert(await first.locator('.step-run').isHidden(), 'a finished step cannot be run again')
@@ -192,6 +213,7 @@ export function register(suite, env) {
     assertEqual(await page.locator('.lesson-end h2').innerText(), 'Lesson finished', 'the end')
     assertIncludes(await page.locator('.lesson-end').innerText(), 'You built a tokenizer', 'with the recap')
     assertEqual(await page.locator('.steps-more').innerText(), '', 'nothing follows')
+    assertEqual(await page.locator('.lesson-progress-count').innerText(), '5/5', 'the bar is full')
     const next = page.locator('.lesson-end').getByRole('link', { name: 'Next: A model that counts' })
     assertEqual(await next.getAttribute('href'), '/lesson/counting-next-words', 'the next lesson is offered')
     if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/lesson-end.png`, fullPage: true })
@@ -201,6 +223,7 @@ export function register(suite, env) {
     await page.waitForURL(`${env.url}/learn`)
     assertEqual(await mapState(page), { count: '1 of 10 lessons done', states: ['Text becomes tokens: Done'] }, 'one lesson done')
     assertEqual(await page.locator('.learn-summary a').innerText(), 'Continue: A model that counts', 'and the second is next')
+    assertEqual([await page.locator('.ring-label').innerText(), await page.locator('.track-count').first().innerText()], ['10%', '1/5'], 'the ring and the track show it')
     const saved = await stored(page)
     assertEqual([saved.owner, Object.keys(saved.progress.lessons), saved.progress.lessons.tokens.steps.length, saved.progress.lessons.tokens.hints, saved.progress.lessons.tokens.revealed], [null, ['tokens'], 5, 2, 3], 'the progress is in this browser, and belongs to nobody')
 
@@ -210,7 +233,7 @@ export function register(suite, env) {
     page.once('dialog', (dialog) => void dialog.accept())
     await page.getByRole('button', { name: 'Do this lesson again' }).click()
     await current(page).locator('.cm-content').waitFor()
-    assertEqual([await doneSteps(page), await page.locator('.step').count()], [0, 1], 'back at the first step')
+    assertEqual([await doneSteps(page), await page.locator('.step').count(), await page.locator('.lesson-progress-count').innerText()], [0, 1, '0/5'], 'back at the first step')
     assertEqual(await current(page).locator('.cm-content').innerText(), 'words = ...\nprint(words)', 'with the starter')
     await page.goto(`${env.url}/learn`)
     assertEqual(await mapState(page), { count: '1 of 10 lessons done', states: ['Text becomes tokens: Done'] }, 'a lesson that was finished once stays done')
@@ -239,6 +262,7 @@ export function register(suite, env) {
     }))
     assert(sizes.scrollWidth <= sizes.innerWidth, `no sideways scrolling at 390 px (${sizes.scrollWidth}; ${sizes.wide.join(', ')})`)
     assertEqual(sizes.wide, [], 'nothing sticks out at 390 px')
+    assertEqual(await page.locator('.step').first().evaluate((node) => [getComputedStyle(node, '::before').display, getComputedStyle(node, '::after').display]), ['none', 'none'], 'on a phone there is no room for the line of numbers')
     if (env.screenshotDir) await page.screenshot({ path: `${env.screenshotDir}/lesson-390.png`, fullPage: true })
     assertEqual(problems, [], 'console problems')
     await ctx.close()
