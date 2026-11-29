@@ -190,7 +190,7 @@ assert np.allclose(attend(_Y[0], _Y), softmax(_Y @ _Y[0] / np.sqrt(2)) @ _Y), "`
 - hint: The weights are the line from the last step: `softmax(X @ q / np.sqrt(d))`.
 - hint: Then return the mix: `return weights @ X`
 
-> success: Try `attend(X[4], X)` in the editor: "river" attends almost only to itself, because nothing else in the sentence is as watery.
+> success: The same function works for every word. For "river", `attend(X[4], X)`, the vector hardly moves: it attends almost only to itself, because nothing else in the sentence is as watery.
 
 ## recap
 

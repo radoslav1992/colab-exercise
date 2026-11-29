@@ -6,11 +6,19 @@
  *
  * The start page "/" is not a view of the app: it is the landing page, a document of its own
  * (index.html), and a link to it loads that document.
+ *
+ * A lesson of the self-paced course has its name in the path, /lesson/tokens, and a file of its
+ * own like every other page (lesson/tokens.html), so a lesson that does not exist is a real 404.
  */
+import { LESSON_ORDER } from './learn/tracks.ts'
 
 export type Route =
   /** `sample` opens one of the sample notebooks: its file name without ".ipynb" (src/samples.ts). */
   | { view: 'playground'; sample?: string }
+  /** The course map of the self-paced lessons. */
+  | { view: 'learn' }
+  /** One lesson: its file name in /lessons without ".md". */
+  | { view: 'lesson'; slug: string }
   | { view: 'courses' }
   | { view: 'course'; id: string }
   | { view: 'assignment'; id: string }
@@ -22,7 +30,10 @@ export type Route =
   | { view: 'not-found' }
 
 /** The pages of the app, which the build writes next to index.html. Keep in step with `parseRoute`. */
-export const PAGES = ['playground', 'courses', 'course', 'assignment', 'starter', 'submission', 'account', 'privacy', 'reset'] as const
+export const PAGES = ['playground', 'learn', 'courses', 'course', 'assignment', 'starter', 'submission', 'account', 'privacy', 'reset'] as const
+
+/** The lessons' pages, which the build also writes: "lesson/tokens" is the file lesson/tokens.html. */
+export const LESSON_PAGES: string[] = LESSON_ORDER.map((slug) => `lesson/${slug}`)
 
 const ID = /^[a-z0-9]{20}$/
 /** The shape of a sample's name. Whether there is such a sample is decided where the list is (src/app.ts). */
@@ -32,11 +43,17 @@ export function parseRoute(location: { pathname: string; search: string }): Rout
   const path = location.pathname.replace(/\/+$/, '') || '/'
   const query = new URLSearchParams(location.search)
   const id = query.get('id') ?? ''
+  if (path.startsWith('/lesson/')) {
+    const slug = path.slice('/lesson/'.length)
+    return LESSON_ORDER.includes(slug) ? { view: 'lesson', slug } : { view: 'not-found' }
+  }
   switch (path) {
     case '/playground': {
       const sample = query.get('sample') ?? ''
       return SAMPLE.test(sample) ? { view: 'playground', sample } : { view: 'playground' }
     }
+    case '/learn':
+      return { view: 'learn' }
     case '/courses':
       return { view: 'courses' }
     case '/course':
@@ -66,6 +83,8 @@ export function hrefFor(route: Route): string {
       return '/'
     case 'playground':
       return route.sample ? `/playground?sample=${route.sample}` : '/playground'
+    case 'lesson':
+      return `/lesson/${route.slug}`
     case 'course':
     case 'assignment':
     case 'starter':

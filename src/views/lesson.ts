@@ -1,0 +1,414 @@
+/**
+ * A lesson of the self-paced course (/lesson/<name>): its introduction, then its steps one at a
+ * time. A step has a few lines of Python to complete; "Run" runs them in this tab and then runs
+ * the step's check with the learner's variables. A step that passes is done, and the next one
+ * appears below it.
+ *
+ * Python is one worker per lesson, as on the notebook page, so later steps use what earlier ones
+ * defined. After a reload the memory is empty: before the first run, the lesson's setup and the
+ * code of the steps that are already done run again, quietly.
+ */
+import type { EditorView } from '@codemirror/view'
+import { accountsAvailable, currentUser } from '../session.ts'
+import { findLesson, lessonNumber, LESSONS, nextLesson, trackOf } from '../learn/content.ts'
+import { completeStep, lessonProgress, noteAnswerShown, noteHint, restartLesson, saveCode, startLesson } from '../learn/store.ts'
+import { CHECK_PRELUDE, type Lesson, type Step } from '../learn/types.ts'
+import { renderMarkdown } from '../notebook/markdown.ts'
+import type { Output } from '../notebook/ipynb.ts'
+import { link } from '../router.ts'
+import { Runtime, type RuntimeState } from '../runtime/client.ts'
+import type { RunError, Status } from '../runtime/protocol.ts'
+import { openAuthDialog } from '../ui/auth.ts'
+import { button, el } from '../ui/dom.ts'
+import { createEditor } from '../ui/editor.ts'
+import { icon } from '../ui/icons.ts'
+import { renderOutput } from '../ui/output.ts'
+import type { View } from './notebook.ts'
+
+/** A gap the learner has not filled in yet: a bare `...`, as every starter has. */
+const GAP = /(?<![\w.])\.\.\.(?![\w.])/
+
+/** Text of one step's output beyond this is dropped, so a runaway loop cannot fill the memory. */
+const MAX_OUTPUT_CHARS = 200_000
+
+function markdown(source: string, className: string): HTMLElement {
+  const node = el('div', { class: `markdown ${className}` })
+  // Lesson texts are this project's own files, and go through the sanitizer like every other Markdown.
+  node.innerHTML = renderMarkdown(source)
+  return node
+}
+
+/** One step on the page. */
+class StepView {
+  readonly root = el('li', { class: 'step' })
+  private editor: EditorView | null = null
+  private readonly editorHost = el('div', { class: 'step-editor cell-editor' })
+  private readonly outputs = el('div', { class: 'step-outputs cell-outputs' })
+  private readonly feedback = el('div', { class: 'step-feedback' })
+  private readonly hintsEl = el('ol', { class: 'step-hints' })
+  private readonly answerEl = el('div', { class: 'step-answer' })
+  private readonly actions = el('div', { class: 'step-actions' })
+  private readonly runButton = el('button', { type: 'button', class: 'button primary step-run' })
+  private readonly hintButton = button('Hint', () => this.showHint())
+  private readonly answerButton = button('Show answer', () => this.showAnswer())
+  private readonly resetButton = button('Start this step again', () => this.resetCode())
+  private hintsShown = 0
+  private streamEl: HTMLPreElement | null = null
+  private streamName = ''
+  private outputChars = 0
+  private code: string
+
+  constructor(
+    private readonly lesson: Lesson,
+    readonly step: Step,
+    /** The step's place in the lesson, from 1. */
+    readonly number: number,
+    private done: boolean,
+    private readonly host: LessonView,
+  ) {
+    const saved = lessonProgress(lesson.slug).code[step.id]?.text
+    this.code = saved ?? step.starter
+    this.root.dataset.step = step.id
+    const heading = el('h2', { class: 'step-title' }, [`Step ${number} of ${lesson.steps.length}`])
+    this.feedback.setAttribute('role', 'status')
+    this.outputs.setAttribute('role', 'group')
+    this.outputs.setAttribute('aria-label', `Output of step ${number}`)
+    this.runButton.addEventListener('click', () => this.host.run(this))
+    this.actions.append(this.runButton, this.hintButton, this.answerButton, this.resetButton)
+    this.answerEl.hidden = true
+    // What the code printed comes right under the verdict; hints and the answer follow.
+    this.root.append(heading, markdown(step.text, 'step-text'), this.editorHost, this.actions, this.feedback, this.outputs, this.hintsEl, this.answerEl)
+    this.render()
+  }
+
+  /** Draw the parts that differ between a step that is being worked on and one that is done. */
+  private render(): void {
+    this.root.classList.toggle('is-done', this.done)
+    this.root.classList.toggle('is-current', !this.done)
+    this.editor?.destroy()
+    this.editorHost.replaceChildren()
+    this.editor = createEditor(this.editorHost, {
+      doc: this.code,
+      language: 'python',
+      label: `Code of step ${this.number}`,
+      readOnly: this.done,
+      onChange: (doc) => {
+        this.code = doc
+        saveCode(this.lesson.slug, this.step.id, doc)
+      },
+      onRun: () => this.host.run(this),
+      onEscape: () => this.runButton.focus(),
+    })
+    this.actions.hidden = this.done
+    this.hintsEl.hidden = this.done || this.hintsShown === 0
+    if (this.done) {
+      this.answerEl.hidden = true
+      this.showFeedback('ok', this.step.success ? `**Correct.** ${this.step.success}` : '**Correct.**')
+    }
+    this.setRunning(false)
+  }
+
+  get source(): string {
+    return this.code
+  }
+
+  focus(): void {
+    this.editor?.focus()
+  }
+
+  setRunning(running: boolean, label = 'Running…'): void {
+    this.runButton.disabled = running
+    this.runButton.replaceChildren(icon(running ? 'spinner' : 'play'), running ? label : 'Run')
+    this.runButton.title = running ? '' : 'Run your code and check it (Shift+Enter)'
+    this.hintButton.disabled = running
+    this.answerButton.disabled = running
+    this.resetButton.disabled = running
+    const more = this.step.hints.length - this.hintsShown
+    this.hintButton.textContent = this.hintsShown === 0 ? 'Hint' : 'Another hint'
+    this.hintButton.hidden = more <= 0
+  }
+
+  showFeedback(kind: 'ok' | 'no' | 'error' | 'info', text: string): void {
+    this.feedback.className = `step-feedback is-${kind}`
+    this.feedback.replaceChildren()
+    if (!text) return
+    if (kind === 'ok') this.feedback.append(icon('check'))
+    this.feedback.append(markdown(text, 'step-feedback-text'))
+  }
+
+  clearOutputs(): void {
+    this.outputs.replaceChildren()
+    this.streamEl = null
+    this.outputChars = 0
+  }
+
+  appendStream(name: 'stdout' | 'stderr', text: string): void {
+    if (this.outputChars > MAX_OUTPUT_CHARS) return
+    this.outputChars += text.length
+    if (this.outputChars > MAX_OUTPUT_CHARS) text = '\n[Output cut off here: this step printed a great deal.]\n'
+    if (!this.streamEl || this.streamName !== name) {
+      this.streamEl = renderOutput({ output_type: 'stream', name, text: '' }) as HTMLPreElement
+      this.streamName = name
+      this.outputs.append(this.streamEl)
+    }
+    this.streamEl.textContent += text
+  }
+
+  appendOutput(output: Output): void {
+    this.streamEl = null
+    this.outputs.append(renderOutput(output))
+  }
+
+  markDone(): void {
+    this.done = true
+    this.render()
+  }
+
+  private showHint(): void {
+    if (this.hintsShown >= this.step.hints.length) return
+    const item = el('li', {}, [markdown(this.step.hints[this.hintsShown], 'step-hint')])
+    this.hintsShown += 1
+    this.hintsEl.append(item)
+    this.hintsEl.hidden = false
+    noteHint(this.lesson.slug)
+    this.setRunning(false)
+    // The last hint is nearly the answer; from there on the answer itself is on offer.
+  }
+
+  private showAnswer(): void {
+    if (!this.answerEl.hidden) return
+    const code = el('pre', { class: 'step-answer-code' }, [el('code', {}, [this.step.solution])])
+    const use = button('Put it in the editor', () => {
+      this.setCode(this.step.solution)
+      this.focus()
+    })
+    this.answerEl.replaceChildren(el('p', { class: 'step-answer-title' }, ['One way to do it']), code, use)
+    this.answerEl.hidden = false
+    this.answerButton.hidden = true
+    noteAnswerShown(this.lesson.slug)
+  }
+
+  private resetCode(): void {
+    this.setCode(this.step.starter)
+    this.clearOutputs()
+    this.showFeedback('info', '')
+    this.focus()
+  }
+
+  private setCode(text: string): void {
+    this.code = text
+    saveCode(this.lesson.slug, this.step.id, text)
+    this.editor?.dispatch({ changes: { from: 0, to: this.editor.state.doc.length, insert: text } })
+  }
+
+  destroy(): void {
+    this.editor?.destroy()
+    this.editor = null
+    this.root.remove()
+  }
+}
+
+export class LessonView implements View {
+  readonly root = el('main', { class: 'page lesson-page' })
+  private readonly lesson: Lesson
+  private readonly runtime: Runtime
+  private readonly statusEl = el('p', { class: 'lesson-runtime' })
+  private readonly stepsEl = el('ol', { class: 'steps' })
+  private readonly moreEl = el('p', { class: 'steps-more' })
+  private readonly endEl = el('section', { class: 'lesson-end' })
+  private steps: StepView[] = []
+  /** Whether Python has the lesson's setup and the finished steps in memory. */
+  private primed = false
+  private busy = false
+  private destroyed = false
+
+  constructor(slug: string) {
+    const lesson = findLesson(slug)
+    if (!lesson) throw new Error(`There is no lesson called "${slug}".`)
+    this.lesson = lesson
+    this.root.id = 'main'
+    document.title = `${lesson.title} · Notebook Lab`
+    this.runtime = new Runtime({ status: (status, state, detail) => this.showStatus(status, state, detail) })
+    this.build()
+    startLesson(lesson.slug)
+  }
+
+  private build(): void {
+    const { lesson } = this
+    const track = trackOf(lesson.slug)
+    const crumbs = el('p', { class: 'crumbs' }, [link({ view: 'learn' }, 'Learn'), track ? ` › ${track.title}` : ''])
+    const meta = el('p', { class: 'page-meta' }, [`Lesson ${lessonNumber(lesson.slug)} of ${LESSONS.length} · about ${lesson.minutes} minutes · ${lesson.level}`])
+    this.statusEl.setAttribute('role', 'status')
+    this.endEl.hidden = true
+    this.root.append(crumbs, el('h1', {}, [lesson.title]), meta, markdown(lesson.intro, 'lesson-intro'))
+    if (lesson.setup.trim()) {
+      // What has already run, so that the names the steps use are no mystery.
+      const setup = el('details', { class: 'lesson-setup' }, [
+        el('summary', {}, ['Already run for you']),
+        el('pre', { class: 'step-answer-code' }, [el('code', {}, [lesson.setup.trim()])]),
+      ])
+      setup.open = true
+      this.root.append(setup)
+    }
+    this.root.append(this.stepsEl, this.moreEl, this.statusEl, this.endEl)
+    this.showStatus(null, 'stopped')
+    this.drawSteps(false)
+  }
+
+  /** Show the steps that are done and the one to work on. `focus` puts the keyboard into that one. */
+  private drawSteps(focus: boolean): void {
+    for (const view of this.steps) view.destroy()
+    const done = new Set(lessonProgress(this.lesson.slug).steps)
+    // Steps are done in order, so the first one that is not done is the one to work on.
+    const current = this.lesson.steps.findIndex((step) => !done.has(step.id))
+    const shown = current < 0 ? this.lesson.steps : this.lesson.steps.slice(0, current + 1)
+    this.steps = shown.map((step, index) => new StepView(this.lesson, step, index + 1, current < 0 || index < current, this))
+    this.stepsEl.replaceChildren(...this.steps.map((view) => view.root))
+    const left = this.lesson.steps.length - shown.length
+    this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
+    this.moreEl.hidden = left <= 0
+    this.drawEnd(current < 0)
+    if (focus && current >= 0) this.steps[current].focus()
+  }
+
+  private drawEnd(finished: boolean): void {
+    this.endEl.hidden = !finished
+    if (!finished) return
+    const next = nextLesson(this.lesson.slug)
+    const buttons = el('p', { class: 'form-buttons' }, [
+      next ? link({ view: 'lesson', slug: next.slug }, `Next: ${next.title}`, 'button primary') : null,
+      link({ view: 'learn' }, 'All lessons', 'button'),
+      button('Do this lesson again', () => this.restart()),
+    ])
+    this.endEl.replaceChildren(el('h2', {}, ['Lesson finished']), markdown(this.lesson.recap, 'lesson-recap'), buttons)
+    if (!currentUser() && accountsAvailable()) {
+      const signUp = el('button', { type: 'button', class: 'link-button' }, ['Create a free account'])
+      signUp.addEventListener('click', () => void openAuthDialog('signup', 'student'))
+      this.endEl.append(el('p', { class: 'lesson-save-note' }, ['Your progress is saved in this browser. ', signUp, ' to keep it on every device.']))
+    }
+  }
+
+  private restart(): void {
+    if (!window.confirm('Start this lesson again from its first step? What you typed in it is removed.')) return
+    restartLesson(this.lesson.slug)
+    this.runtime.stop()
+    this.primed = false
+    this.drawSteps(true)
+    window.scrollTo({ top: 0 })
+  }
+
+  private showStatus(status: Status | null, state: RuntimeState, detail = ''): void {
+    let text = ''
+    if (state === 'failed') text = `Python could not start: ${detail}. Check your connection and run the step again.`
+    else if (state === 'stopped') text = 'Python runs in this browser tab. It starts when you run a step.'
+    else if (!status) text = 'Starting Python…'
+    else if (status.kind === 'idle') text = 'Python is ready.'
+    else text = `${status.text}…`
+    this.statusEl.dataset.runtime = state === 'failed' ? 'failed' : status?.kind === 'idle' ? 'idle' : state === 'stopped' ? 'stopped' : 'loading'
+    this.statusEl.textContent = text
+  }
+
+  /** Run code whose output nobody sees: the prelude, the setup, finished steps, a check. */
+  private quiet(code: string): Promise<RunError | null> {
+    return this.runtime.run(code, 0, { stream: () => {}, display: () => {} })
+  }
+
+  /** Bring Python's memory to where the current step starts. Returns what went wrong, if anything. */
+  private async prime(): Promise<string | null> {
+    if (this.runtime.state !== 'ready') this.primed = false
+    if (this.primed) return null
+    const failed = (await this.quiet(CHECK_PRELUDE)) ?? (await this.quiet(this.lesson.setup))
+    if (failed) return failed.ename === 'RuntimeRestarted' ? '' : `${failed.ename}: ${failed.evalue}`
+    const progress = lessonProgress(this.lesson.slug)
+    for (const step of this.lesson.steps) {
+      if (!progress.steps.includes(step.id)) break
+      // The code that passed. If it no longer runs (the lesson changed since), the lesson's own answer stands in.
+      const saved = progress.code[step.id]?.text
+      if (saved === undefined || (await this.quiet(saved))) {
+        const error = await this.quiet(step.solution)
+        if (error) return `${error.ename}: ${error.evalue}`
+      }
+    }
+    this.primed = true
+    return null
+  }
+
+  /** Run a step's code, then its check. */
+  async run(view: StepView): Promise<void> {
+    if (this.busy || this.destroyed) return
+    const { step } = view
+    const code = view.source
+    if (lessonProgress(this.lesson.slug).steps.includes(step.id)) return
+    if (GAP.test(code)) {
+      view.showFeedback('info', 'Replace the `...` with your code, then run the step.')
+      return
+    }
+    this.busy = true
+    view.clearOutputs()
+    view.showFeedback('info', '')
+    view.setRunning(true, this.runtime.state === 'ready' ? 'Running…' : 'Starting Python…')
+    try {
+      const notReady = await this.prime()
+      if (this.destroyed) return
+      if (notReady !== null) {
+        if (notReady) view.showFeedback('error', `The lesson could not be set up: ${notReady}`)
+        return
+      }
+      view.setRunning(true)
+      // An error message names the code by the step's number: File "<cell [3]>".
+      const error = await this.runtime.run(code, view.number, {
+        stream: (name, text) => view.appendStream(name, text),
+        display: (output) => view.appendOutput(output),
+      })
+      if (this.destroyed) return
+      if (error) {
+        if (error.ename === 'RuntimeRestarted') return
+        view.appendOutput({ output_type: 'error', ename: error.ename, evalue: error.evalue, traceback: error.traceback })
+        view.showFeedback('error', 'Your code stopped with an error. The last line of the message below says what went wrong.')
+        return
+      }
+      const failed = await this.quiet(step.check)
+      if (this.destroyed) return
+      if (!failed) {
+        completeStep(this.lesson.slug, step.id, code, this.lesson.steps.length)
+        view.markDone()
+        this.advance()
+      } else if (failed.ename === 'AssertionError') {
+        view.showFeedback('no', failed.evalue || 'Not yet. Read the step again and compare it with your code.')
+      } else if (failed.ename !== 'RuntimeRestarted') {
+        view.showFeedback('no', `The check stopped on your code with \`${failed.ename}: ${failed.evalue}\`. Compare your code with what the step asks for.`)
+      }
+    } finally {
+      this.busy = false
+      if (!this.destroyed) view.setRunning(false)
+    }
+  }
+
+  /** After a step is done: show the next one below it, or the end of the lesson. */
+  private advance(): void {
+    const done = new Set(lessonProgress(this.lesson.slug).steps)
+    const next = this.lesson.steps.find((step) => !done.has(step.id))
+    if (!next) {
+      this.moreEl.hidden = true
+      this.drawEnd(true)
+      this.endEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      return
+    }
+    const view = new StepView(this.lesson, next, this.lesson.steps.indexOf(next) + 1, false, this)
+    this.steps.push(view)
+    this.stepsEl.append(view.root)
+    const left = this.lesson.steps.length - this.steps.length
+    this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
+    this.moreEl.hidden = left <= 0
+    view.root.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    view.focus()
+  }
+
+  destroy(): void {
+    this.destroyed = true
+    this.runtime.dispose()
+    for (const view of this.steps) view.destroy()
+    this.steps = []
+    this.root.remove()
+  }
+}

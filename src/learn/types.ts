@@ -2,8 +2,8 @@
  * The self-paced course: tracks of short lessons, each a handful of steps. A step says what to do,
  * gives the learner a few lines of Python to complete, and checks the result when they run it.
  *
- * A lesson is a Markdown file in /lessons (the format is in src/course/parse.ts); which lessons
- * there are, and in which order, is in src/course/tracks.ts. Nothing here needs the browser: the
+ * A lesson is a Markdown file in /lessons (the format is in src/learn/parse.ts); which lessons
+ * there are, and in which order, is in src/learn/tracks.ts. Nothing here needs the browser: the
  * tests read the same files and run every step's starter and answer under ordinary Python
  * (tests/python/test_lessons.py, through scripts/lessons-json.ts).
  */

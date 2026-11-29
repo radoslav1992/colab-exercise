@@ -11,6 +11,7 @@
  * Cache Storage, a BroadcastChannel or an address, and requests go to this site's own /api/ only.
  */
 import { SESSION_HEADER, type AssignmentState, type Role, type StudentStatus } from '../shared/limits.ts'
+import type { CourseProgress } from '../shared/progress.ts'
 import { SECRET_KEY } from './keys.ts'
 
 /** In memory too, for browsers whose storage is blocked: the session then lasts until the tab is closed. */
@@ -304,6 +305,11 @@ export const api = {
   changePassword: (currentPassword: string, newPassword: string) => request<{ ok: true }>('POST', '/auth/password', { body: { currentPassword, newPassword } }),
   updateProfile: (body: { name?: string; role?: Role }) => request<{ user: User }>('POST', '/auth/profile', { body }),
   deleteAccount: (password: string) => request<{ ok: true }>('POST', '/auth/delete', { body: { password } }),
+
+  /** Progress in the lessons, as the account has it (null: none yet). What comes back is checked by whoever uses it. */
+  lessonProgress: () => request<{ progress: unknown }>('GET', '/lessons/progress'),
+  /** Send this browser's progress; the answer is it merged with what the account had. */
+  saveLessonProgress: (progress: CourseProgress) => request<{ progress: unknown }>('PUT', '/lessons/progress', { body: { progress } }),
 
   courses: () => request<{ teaching: TeachingCourse[]; enrolled: EnrolledCourse[] }>('GET', '/courses'),
   createCourse: (body: { name: string; term: string; description: string }) => request<{ id: string }>('POST', '/courses', { body }),

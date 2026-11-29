@@ -1,8 +1,8 @@
 /// <reference types="vitest/config" />
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { extname, resolve } from 'node:path'
+import { dirname, extname, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
-import { PAGES } from './src/router.ts'
+import { LESSON_PAGES, PAGES } from './src/router.ts'
 
 const PYODIDE_FILES = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json']
 const TYPES: Record<string, string> = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm', '.zip': 'application/zip', '.json': 'application/json' }
@@ -53,6 +53,7 @@ function offlineRuntime(mode: string): Plugin {
  * file: app.html is written as playground.html, courses.html, course.html, ... and is itself not
  * kept. Cloudflare then serves /course from course.html, reload works on every view, and an
  * address that is none of them is a real 404 (wrangler.jsonc: "not_found_handling": "404-page").
+ * Each lesson of the self-paced course gets a file too: /lesson/tokens is lesson/tokens.html.
  * The dev server answers the same addresses with app.html.
  */
 function viewPages(): Plugin {
@@ -66,14 +67,18 @@ function viewPages(): Plugin {
       server.middlewares.use((request, _response, next) => {
         const [path, query] = (request.url ?? '').split('?')
         const page = path.replace(/\/+$/, '').slice(1)
-        if ((PAGES as readonly string[]).includes(page)) request.url = `/app.html${query ? `?${query}` : ''}`
+        if ((PAGES as readonly string[]).includes(page) || LESSON_PAGES.includes(page)) request.url = `/app.html${query ? `?${query}` : ''}`
         next()
       })
     },
     closeBundle() {
       const app = resolve(outDir, 'app.html')
       if (!existsSync(app)) return
-      for (const page of PAGES) cpSync(app, resolve(outDir, `${page}.html`))
+      for (const page of [...PAGES, ...LESSON_PAGES]) {
+        const file = resolve(outDir, `${page}.html`)
+        mkdirSync(dirname(file), { recursive: true })
+        cpSync(app, file)
+      }
       rmSync(app)
     },
   }

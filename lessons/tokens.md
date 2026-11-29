@@ -175,6 +175,6 @@ assert decode([]) == "", "`decode([])` should be an empty string."
 
 You built a tokenizer: a **vocabulary** of the different tokens, `encode` to turn text into ids, and `decode` to turn ids back into text.
 
-Real tokenizers differ in one way that matters. Their tokens are pieces of words, such as `token`, `iz` and `ation`, so a word the tokenizer has never seen can still be written with pieces it knows. Yours fails on a new word: try `encode("the bird sat")` in the last step's editor.
+Real tokenizers differ in one way that matters. Their tokens are pieces of words, such as `token`, `iz` and `ation`, so a word the tokenizer has never seen can still be written with pieces it knows. Yours cannot do that: `encode("the bird sat")` stops with a `KeyError`, because "bird" is not in the vocabulary.
 
 Next: what a model does with the numbers to choose the next word.

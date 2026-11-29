@@ -25,6 +25,9 @@ import { AccountView, loadingView, notFoundView, privacyView, resetView, signInV
 import { StarterView } from './views/starter.ts'
 import { WorkView } from './views/work.ts'
 
+/** The pages of the self-paced course, with every lesson's text: loaded when one of them is opened. */
+const learnPages = () => Promise.all([import('./views/learn.ts'), import('./views/lesson.ts')]).then(([learn, lesson]) => ({ ...learn, ...lesson }))
+
 class ErrorView implements View {
   readonly root = el('main', { class: 'page' })
 
@@ -59,11 +62,12 @@ export class App {
 
   constructor(private readonly root: HTMLElement) {
     const skip = el('a', { class: 'skip-link', href: '#content' }, ['Skip to the content'])
-    // The brand goes home: "My courses" inside the app for somebody who is signed in, the landing page (another document) for everybody else.
+    // The brand goes home: inside the app for somebody who is signed in (a teacher's courses, anybody else's lessons), the landing page (another document) for everybody else.
     this.brand.addEventListener('click', (event) => {
-      if (!currentUser() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const user = currentUser()
+      if (!user || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
-      navigate({ view: 'courses' })
+      navigate({ view: user.role === 'teacher' ? 'courses' : 'learn' })
     })
     this.nav.setAttribute('aria-label', 'Site')
     themeSwitch(this.themeButton)
@@ -103,20 +107,16 @@ export class App {
   private renderHeader(): void {
     const user = currentUser()
     const current = this.route.view
-    this.brand.href = user ? '/courses' : '/'
+    this.brand.href = !user ? '/' : user.role === 'teacher' ? '/courses' : '/learn'
     const item = (route: Route, text: string, active: boolean) => {
       const node = link(route, text)
       if (active) node.setAttribute('aria-current', 'page')
       return node
     }
-    this.nav.replaceChildren()
-    this.nav.hidden = !user
-    if (user) {
-      this.nav.append(
-        item({ view: 'courses' }, 'My courses', ['courses', 'course', 'assignment', 'starter', 'submission'].includes(current)),
-        item({ view: 'playground' }, 'Playground', current === 'playground'),
-      )
-    }
+    // The lessons and the playground need no account; a teacher's and a student's courses do.
+    this.nav.replaceChildren(item({ view: 'learn' }, 'Learn', current === 'learn' || current === 'lesson'))
+    if (user) this.nav.append(item({ view: 'courses' }, 'My courses', ['courses', 'course', 'assignment', 'starter', 'submission'].includes(current)))
+    this.nav.append(item({ view: 'playground' }, 'Playground', current === 'playground'))
     this.tools.replaceChildren()
     if (user) {
       const account = item({ view: 'account' }, user.name, current === 'account')
@@ -164,6 +164,14 @@ export class App {
         }
         break
       }
+      case 'learn':
+        key = 'learn'
+        make = async () => new (await learnPages()).LearnView()
+        break
+      case 'lesson':
+        key = `lesson:${route.slug}`
+        make = async () => new (await learnPages()).LessonView(route.slug)
+        break
       case 'courses':
         ;[key, make] = needsAccount('courses', (u) => new CoursesView(u))
         break

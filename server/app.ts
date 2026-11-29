@@ -23,6 +23,7 @@ import {
   type Role,
   type StudentStatus,
 } from '../shared/limits.ts'
+import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { ASSIGNMENT_COLUMNS, type AssignmentRow, type CourseRow, type SqlDb, type UserRow } from './sql.ts'
@@ -306,6 +307,9 @@ export function createApi(opts: ApiOptions) {
   const notFound = (c: Context, what = 'That') => fail(c, 404, `${what} was not found, or you do not have access to it.`)
   const tooMany = (c: Context) => fail(c, 429, 'Too many requests. Please wait a few minutes and try again.')
   const smallBody = bodyLimit({ maxSize: 128 * 1024, onError: (c) => fail(c, 413, 'That request is too large.') })
+  const progressTooLarge = (c: Context) => fail(c, 413, 'Your progress in the lessons is too large to save to your account. It stays saved in this browser.', { tooLarge: true })
+  // A little more than the stored size: the request has the progress inside an object.
+  const progressBody = bodyLimit({ maxSize: PROGRESS_LIMITS.bytes + 16 * 1024, onError: progressTooLarge })
   const notebookBody = bodyLimit({
     maxSize: MAX_NOTEBOOK_BODY_BYTES,
     onError: (c) => fail(c, 413, `A notebook can be at most ${MAX_NOTEBOOK_BYTES / 1_000_000} MB on the server.`, { tooLarge: true }),
@@ -438,6 +442,51 @@ export function createApi(opts: ApiOptions) {
       if (!(await limiter.hit(`write:${user.id}`, 600, 10 * MINUTE_MS))) return tooMany(c)
     }
     await next()
+  })
+
+  // --- Progress in the lessons (shared/progress.ts) -------------------------------------------------
+
+  /** An account's stored progress, or null if there is none (or it cannot be read). */
+  const storedProgress = async (userId: string): Promise<{ progress: CourseProgress | null; updatedAt: number } | null> => {
+    const row = await db.prepare('SELECT data, updated_at FROM lesson_progress WHERE user_id = ?').bind(userId).first<{ data: string; updated_at: number }>()
+    if (!row) return null
+    let parsed: unknown = null
+    try {
+      parsed = JSON.parse(row.data)
+    } catch {
+      // A row that cannot be read counts as empty, and the next save replaces it.
+    }
+    return { progress: sanitizeProgress(parsed), updatedAt: row.updated_at }
+  }
+
+  app.get('/lessons/progress', async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    return c.json({ progress: (await storedProgress(user.id))?.progress ?? null })
+  })
+
+  // Save progress: what is sent is merged with what is stored, and the answer is the result. The
+  // row is only replaced if it is still the one that was read, so that two devices saving at the
+  // same moment both land: the one that comes second merges again.
+  app.put('/lessons/progress', progressBody, async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const body = await readJson(c)
+    const incoming = sanitizeProgress(body?.progress)
+    if (!incoming) return fail(c, 400, 'That is not progress in the lessons.')
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const stored = await storedProgress(user.id)
+      const merged = stored?.progress ? mergeProgress(stored.progress, incoming) : incoming
+      const data = canonical(merged)
+      if (encoder.encode(data).length > PROGRESS_LIMITS.bytes) return progressTooLarge(c)
+      // The time is also the row's version, so it always moves forward.
+      const t = Math.max(now(), (stored?.updatedAt ?? 0) + 1)
+      const saved = stored
+        ? await db.prepare('UPDATE lesson_progress SET data = ?, updated_at = ? WHERE user_id = ? AND updated_at = ? RETURNING updated_at').bind(data, t, user.id, stored.updatedAt).first()
+        : await db.prepare('INSERT INTO lesson_progress (user_id, updated_at, data) VALUES (?, ?, ?) ON CONFLICT(user_id) DO NOTHING RETURNING updated_at').bind(user.id, t, data).first()
+      if (saved) return c.json({ progress: merged })
+    }
+    return fail(c, 409, 'Your progress is being saved from another device. It will be saved again in a moment.')
   })
 
   // --- Configuration and accounts -----------------------------------------------------------------

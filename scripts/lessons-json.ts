@@ -6,9 +6,9 @@
  *   node scripts/lessons-json.ts
  */
 import { readdirSync, readFileSync } from 'node:fs'
-import { parseLesson } from '../src/course/parse.ts'
-import { TRACKS } from '../src/course/tracks.ts'
-import { CHECK_PRELUDE } from '../src/course/types.ts'
+import { parseLesson } from '../src/learn/parse.ts'
+import { TRACKS } from '../src/learn/tracks.ts'
+import { CHECK_PRELUDE } from '../src/learn/types.ts'
 
 const dir = new URL('../lessons/', import.meta.url)
 const lessons = readdirSync(dir)
