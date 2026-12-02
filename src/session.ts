@@ -4,6 +4,7 @@
  */
 import { api, ApiError, forgetSession, hasSessionSecret, setSignedOutHandler, type SiteConfig, type User } from './api.ts'
 import type { Role } from '../shared/limits.ts'
+import { forgetLessonsOf, sendWaitingLessons } from './learn/local.ts'
 import { deleteRemoteCopiesOf } from './storage.ts'
 
 const NO_ACCOUNTS: SiteConfig = { accounts: false, passwordReset: false, controller: { name: '', contact: '' } }
@@ -96,16 +97,22 @@ export async function resetPassword(token: string, password: string): Promise<Us
   return user
 }
 
-/** Sign out here: the server forgets the session, and this browser forgets the secret and the local copies of this person's work. */
+/** Sign out here: the server forgets the session, and this browser forgets the secret, the local copies of this person's work and their progress in the lessons. */
 export async function signOut(): Promise<void> {
   const leaving = user
+  // Progress in the lessons that the account does not have yet goes there first, while the session still works.
+  if (leaving) await sendWaitingLessons(leaving.id)
   try {
     await api.logout()
   } catch {
     // Offline: the session stays on the server until it expires, but this browser forgets it.
   }
   forgetSession()
-  if (leaving) deleteRemoteCopiesOf(leaving.id)
+  if (leaving) {
+    deleteRemoteCopiesOf(leaving.id)
+    // What could not be sent just now (offline) waits in the browser for the next sign-in.
+    forgetLessonsOf(leaving.id, false)
+  }
   user = null
   emit()
 }
@@ -117,7 +124,10 @@ export function setUser(next: User): void {
 
 /** After the account was deleted on the server. */
 export function accountDeleted(): void {
-  if (user) deleteRemoteCopiesOf(user.id)
+  if (user) {
+    deleteRemoteCopiesOf(user.id)
+    forgetLessonsOf(user.id, true)
+  }
   forgetSession()
   user = null
   emit()

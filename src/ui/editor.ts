@@ -15,6 +15,8 @@ export interface EditorOptions {
   onRun(advance: boolean): void
   /** Escape: leave the editor, so that Tab moves through the page again. */
   onEscape(): void
+  /** Show the code without letting it be changed (a lesson's finished steps). It can still be selected and copied. */
+  readOnly?: boolean
 }
 
 export function createEditor(parent: HTMLElement, options: EditorOptions): EditorView {
@@ -68,6 +70,7 @@ export function createEditor(parent: HTMLElement, options: EditorOptions): Edito
       if (update.docChanged) options.onChange(update.state.doc.toString())
     }),
   ]
+  if (options.readOnly) extensions.push(EditorState.readOnly.of(true), EditorView.editable.of(false))
   if (options.language === 'python') {
     extensions.push(python(), syntaxHighlighting(classHighlighter), bracketMatching(), indentOnInput())
   } else {

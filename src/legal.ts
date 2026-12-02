@@ -7,9 +7,10 @@
  * never made up here: while they are empty, the page shows a clearly marked placeholder.
  */
 import { LIMITS, MAX_NOTEBOOK_BYTES } from '../shared/limits.ts'
+import { PROGRESS_LIMITS } from '../shared/progress.ts'
 
 /** When the text last changed in substance, as YYYY-MM-DD. */
-export const PRIVACY_UPDATED = '2026-11-26'
+export const PRIVACY_UPDATED = '2026-11-29'
 
 export const SESSION_DAYS = 30
 export const RESET_MINUTES = 60
@@ -37,14 +38,14 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
       blocks: [
         `The data controller for this site is: ${name}.`,
         `Contact for anything about your data: ${contact}.`,
-        'Notebook Lab is a tool for course notebooks. Your teacher or university decides to use it for a course; questions about why your course uses it go to them.',
+        'Notebook Lab has lessons that anybody can take on their own, and notebooks for courses. Where a teacher or university uses it for a course, questions about why your course uses it go to them.',
       ],
     },
     {
       heading: 'Where your code runs',
       blocks: [
-        'Notebook code runs in your own browser tab (Python as WebAssembly, with Pyodide), not on a server. Models run on your own computer. The server never runs your code.',
-        'To run notebooks, your browser downloads software and model files directly from other services. These requests come from your browser, so those services see your IP address and browser details, as any website you visit does. They do not receive your account, your notebooks or your work.',
+        'The code of lessons and notebooks runs in your own browser tab (Python as WebAssembly, with Pyodide), not on a server. Models run on your own computer. The server never runs your code.',
+        'To run lessons and notebooks, your browser downloads software and model files directly from other services. These requests come from your browser, so those services see your IP address and browser details, as any website you visit does. They do not receive your account, your notebooks, your work or your progress in the lessons.',
         [
           'jsDelivr (cdn.jsdelivr.net): Python itself (Pyodide), its packages such as NumPy, and the libraries that run models (Transformers.js, the Hugging Face client).',
           'Hugging Face (huggingface.co and its file servers): the model files a notebook asks for.',
@@ -56,7 +57,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
     {
       heading: 'Without an account',
       blocks: [
-        'You can use the playground without an account. Your notebooks, your theme and (if you set one) your Hugging Face token are then kept in this browser\'s storage on your device and are not sent to this site. Clearing the site\'s data in your browser removes them.',
+        'You can take the lessons and use the playground without an account. Your progress in the lessons (which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened), your notebooks, your theme and (if you set one) your Hugging Face token are then kept in this browser\'s storage on your device and are not sent to this site. Clearing the site\'s data in your browser removes them.',
       ],
     },
   ]
@@ -69,6 +70,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
           [
             'Your account: name, email address, whether you signed up as a teacher or a student, and the time you signed up. Your password is stored only as a salted PBKDF2 hash, so nobody can read it.',
             'Your sessions: for each browser you are signed in with, a hash of the session cookie and of the session secret, and when the session ends.',
+            'Your progress in the lessons: which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened. It is saved to your account so that it follows you to another device. Progress you made in a browser before signing in is added to your account when you sign in or sign up there.',
             'Course membership: which courses you teach and which you joined, and when you joined.',
             'Courses and assignments a teacher makes: names, descriptions, instructions, due dates, points and the starter notebook.',
             `Your notebooks: for each assignment you open, your own copy of the notebook, saved while you work, with its outputs (up to ${MAX_NOTEBOOK_BYTES / 1_000_000} MB; larger pictures and sound are left out).`,
@@ -76,7 +78,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             'Grades and feedback your teacher gives for a submission.',
             'For a short time: counters that limit repeated attempts (sign-in, sign-up, join codes, saving), keyed by email address, account or IP address; and, if you ask for one, a hash of a password reset link.',
           ],
-          'In your browser: the session cookie and the session secret that keep you signed in, a copy of the notebooks you are working on (so that work survives being offline), your theme, and your Hugging Face token if you set one. Signing out removes the session and the copies of your course notebooks from this browser.',
+          'In your browser: the session cookie and the session secret that keep you signed in, a copy of the notebooks you are working on and of your progress in the lessons (so that work survives being offline), your theme, and your Hugging Face token if you set one. Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser. Only progress that could not be saved to your account yet, for example because you were offline, stays in the browser until you sign in again.',
         ],
       },
       {
@@ -85,6 +87,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
           [
             'The teacher of a course sees the name and email address of every student in it, when they joined, whether they started each assignment, their submissions with all outputs, the reported checks, and the grades and feedback the teacher gave.',
             'Students do not see each other: not the list of students, not other students\' work, submissions or grades.',
+            'Your progress in the lessons is yours alone: no teacher and no other student sees it.',
             'You see your own grade and feedback for an assignment once your teacher releases them.',
             'Whoever operates the site (the data controller above) can technically read the database.',
           ],
@@ -103,6 +106,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             `A session ends ${SESSION_DAYS} days after you last used it, or when you sign out. Expired sessions, used or expired password reset links (valid for ${RESET_MINUTES} minutes) and attempt counters are deleted within a day.`,
             'Your work, submissions and grades in a course are kept until you leave the course, your teacher removes you, the teacher deletes the assignment or the course, or you delete your account.',
             'Courses and assignments are kept until their teacher deletes them or deletes their account.',
+            'Your progress in the lessons is kept until you delete your account.',
             'Your account is kept until you delete it.',
           ],
         ],
@@ -112,7 +116,8 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
         blocks: [
           [
             'Leave a course (on the course page): deletes your work, submissions and grades in that course.',
-            'Delete your account (on the account page): deletes your account, your sessions, your membership in every course with your work, submissions and grades there, and every course you teach with its assignments and all students\' work, submissions and grades in it. This cannot be undone.',
+            '“Do this lesson again” (at the end of a lesson): removes the code you typed in that lesson. That you finished it once is kept.',
+            'Delete your account (on the account page): deletes your account, your sessions, your progress in the lessons, your membership in every course with your work, submissions and grades there, and every course you teach with its assignments and all students\' work, submissions and grades in it. This cannot be undone.',
             'Download first what you want to keep: every notebook has a Download button.',
             `For anything else, including a copy of your data or a correction, write to the contact above (${contact}).`,
           ],
@@ -136,6 +141,9 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
     heading: 'Limits',
     blocks: [
       `A stored notebook is limited to ${MAX_NOTEBOOK_BYTES / 1_000_000} MB, a course to ${LIMITS.studentsPerCourse} students and ${LIMITS.assignmentsPerCourse} assignments, and a person to ${LIMITS.coursesPerTeacher} courses they teach.`,
+      ...(accounts
+        ? [`The progress in the lessons that an account stores is limited to ${PROGRESS_LIMITS.bytes / 1000} kB. Beyond that, code typed for steps that are not done yet stays in the browser only.`]
+        : []),
     ],
   })
   return sections

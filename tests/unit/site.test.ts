@@ -10,8 +10,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createStatic } from '../../server/static.ts'
 import { CONTROLLER_PLACEHOLDER, privacySections, RESET_MINUTES, SESSION_DAYS } from '../../src/legal.ts'
-import { hrefFor, PAGES, parseRoute, type Route } from '../../src/router.ts'
+import { hrefFor, LESSON_PAGES, PAGES, parseRoute, type Route } from '../../src/router.ts'
+import { parseLesson } from '../../src/learn/parse.ts'
+import { LESSON_ORDER, TRACKS } from '../../src/learn/tracks.ts'
 import { samples } from '../../src/samples.ts'
+import { PROGRESS_LIMITS } from '../../shared/progress.ts'
 import { RESET_MINUTES as SERVER_RESET_MINUTES, SESSION_DAYS as SERVER_SESSION_DAYS } from '../../server/app.ts'
 import worker from '../../worker/index.ts'
 import { parseJsonc } from '../e2e/worker.mjs'
@@ -23,6 +26,8 @@ describe('addresses of the views', () => {
   const routes: Route[] = [
     { view: 'playground' },
     { view: 'playground', sample: '03-llm-tokens-and-sampling' },
+    { view: 'learn' },
+    ...LESSON_ORDER.map((slug): Route => ({ view: 'lesson', slug })),
     { view: 'courses' },
     { view: 'course', id: ID },
     { view: 'assignment', id: ID },
@@ -61,7 +66,18 @@ describe('addresses of the views', () => {
 
   it('has a page file for every address, so that reload works and anything else is a real 404', () => {
     const paths = new Set(routes.map((route) => new URL(hrefFor(route), 'https://lab.test').pathname.slice(1)))
-    expect([...paths].sort()).toEqual([...PAGES].sort())
+    expect([...paths].sort()).toEqual([...PAGES, ...LESSON_PAGES].sort())
+    // Every lesson has a page of its own, and only lessons do.
+    expect(LESSON_PAGES).toEqual(LESSON_ORDER.map((slug) => `lesson/${slug}`))
+    expect(LESSON_PAGES.length).toBeGreaterThanOrEqual(10)
+  })
+
+  it('takes the name of a lesson from the address only if there is such a lesson', () => {
+    expect(parseRoute({ pathname: '/lesson/tokens', search: '' })).toEqual({ view: 'lesson', slug: 'tokens' })
+    expect(parseRoute({ pathname: '/lesson/tokens/', search: '' })).toEqual({ view: 'lesson', slug: 'tokens' })
+    for (const pathname of ['/lesson', '/lesson/', '/lesson/nope', '/lesson/../playground', '/lesson/tokens/extra', '/lesson/Tokens', '/lesson/%3Cscript%3E']) {
+      expect(parseRoute({ pathname, search: '' }), pathname).toEqual({ view: 'not-found' })
+    }
   })
 
   it('never takes an id that is not an id from the address', () => {
@@ -83,6 +99,21 @@ describe('the landing page and the other documents', () => {
   it('links every topic to a sample notebook that exists, and all six are there', () => {
     const linked = [...landing.matchAll(/href="\/playground\?sample=([^"]+)"/g)].map((match) => `${match[1]}.ipynb`)
     expect(linked.sort()).toEqual(samples.map((sample) => sample.file).sort())
+  })
+
+  it('lists every lesson of the course under its track, in order, by the title in its file', () => {
+    const linked = [...landing.matchAll(/<li><a href="\/lesson\/([^"]+)">([^<]+)<\/a><\/li>/g)].map((match) => [match[1], match[2]])
+    const titles = LESSON_ORDER.map((slug) => [slug, parseLesson(slug, readFileSync(`lessons/${slug}.md`, 'utf8')).title])
+    expect(linked).toEqual(titles)
+    const section = landing.slice(landing.indexOf('<ul class="track-list">'), landing.indexOf('</ul>', landing.indexOf('<ul class="track-list">')))
+    expect([...section.matchAll(/<h3>([^<]+)<\/h3>/g)].map((match) => match[1])).toEqual(TRACKS.map((track) => track.title))
+    // The numbers run on from one track to the next.
+    const starts = [...section.matchAll(/<ol(?: start="(\d+)")?>/g)].map((match) => Number(match[1] ?? 1))
+    let first = 1
+    expect(starts).toEqual(TRACKS.map((track) => (first += track.lessons.length) - track.lessons.length))
+    // The calls lead to the first lesson and to the map.
+    expect(landing).toContain(`href="/lesson/${LESSON_ORDER[0]}">Start the first lesson</a>`)
+    expect(landing).toContain('href="/learn">All lessons</a>')
   })
 
   it('may be indexed and describes itself; the app and the 404 page stay out of search engines', () => {
@@ -111,7 +142,9 @@ describe('the landing page and the other documents', () => {
     // Every link that signs somebody in or up is one of those controls, or inside one.
     const links = [...landing.matchAll(/<a\b[^>]*href="\/courses[^"]*"[^>]*>/g)].map(([tag]) => tag)
     const outside = links.filter((tag) => !tag.includes('data-account='))
-    expect(outside).toEqual(['<a class="button primary" href="/courses?auth=signup&amp;role=teacher">'])
+    // Two links are inside a control: the line for teachers at the top, and the call under "How it works for a teacher".
+    expect(outside).toEqual(['<a href="/courses?auth=signup&amp;role=teacher">', '<a class="button primary" href="/courses?auth=signup&amp;role=teacher">'])
+    expect(landing).toMatch(/<p class="hero-teachers" data-account="out" hidden>[^<]*<a href="\/courses\?auth=signup&amp;role=teacher">/)
     expect(landing).toMatch(/<p class="calls" data-account="out" hidden>\s*<a class="button primary" href="\/courses\?auth=signup&amp;role=teacher">/)
   })
 
@@ -285,7 +318,7 @@ describe('the privacy text', () => {
 
   it('says what is stored, where, how long, how to delete it, and where code and models come from', () => {
     const text = flat({ name: 'X', contact: 'x@example.edu' }, true)
-    for (const phrase of ['name, email address', 'Course membership', 'Your notebooks', 'Your submissions', 'Grades and feedback', 'Cloudflare', 'Delete your account', 'Leave a course', 'jsDelivr', 'Hugging Face', 'runs in your own browser', 'no analytics', 'one cookie']) {
+    for (const phrase of ['name, email address', 'Your progress in the lessons', 'Course membership', 'Your notebooks', 'Your submissions', 'Grades and feedback', 'Cloudflare', 'Delete your account', 'Leave a course', 'jsDelivr', 'Hugging Face', 'runs in your own browser', 'no analytics', 'one cookie']) {
       expect(text, phrase).toContain(phrase)
     }
     expect(text).toContain(`${SESSION_DAYS} days`)
@@ -293,10 +326,28 @@ describe('the privacy text', () => {
     expect([SESSION_DAYS, RESET_MINUTES]).toEqual([SERVER_SESSION_DAYS, SERVER_RESET_MINUTES])
   })
 
+  it('says what is kept of the lessons: in the browser without an account, in the account with one, and seen by nobody else', () => {
+    const text = flat({ name: 'X', contact: 'x@example.edu' }, true)
+    for (const phrase of [
+      'You can take the lessons and use the playground without an account.',
+      'which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened',
+      'Progress you made in a browser before signing in is added to your account',
+      'Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser.',
+      'no teacher and no other student sees it',
+      'Your progress in the lessons is kept until you delete your account.',
+      'your sessions, your progress in the lessons, your membership',
+      `limited to ${PROGRESS_LIMITS.bytes / 1000} kB`,
+    ]) {
+      expect(text, phrase).toContain(phrase)
+    }
+  })
+
   it('does not talk about accounts on a deployment that has none', () => {
     const text = flat({ name: '', contact: '' }, false)
     expect(text).toContain('This deployment has no accounts')
     expect(text).not.toContain('What is stored when you have an account')
     expect(text).toContain('jsDelivr')
+    expect(text).toContain('Your progress in the lessons')
+    expect(text).not.toContain('saved to your account')
   })
 })

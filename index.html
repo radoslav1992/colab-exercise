@@ -9,17 +9,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Notebook Lab: course notebooks for AI that run in the browser</title>
+    <title>Notebook Lab: learn how AI works by building it, in your browser</title>
     <meta
       name="description"
-      content="A teacher hands out an assignment as a notebook. Students run Python and small AI models in a browser tab on their own computer and hand in. Nothing to install."
+      content="Short interactive lessons in real Python: tokens, the softmax, sampling, embeddings and attention, each step checked as you go. Free, in your browser, nothing to install. Teachers can set notebooks as assignments."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Notebook Lab" />
-    <meta property="og:title" content="Notebook Lab: course notebooks for AI that run in the browser" />
+    <meta property="og:title" content="Notebook Lab: learn how AI works by building it, in your browser" />
     <meta
       property="og:description"
-      content="A teacher hands out an assignment as a notebook. Students run Python and small AI models in a browser tab on their own computer and hand in. Nothing to install."
+      content="Short interactive lessons in real Python: tokens, the softmax, sampling, embeddings and attention, each step checked as you go. Free, in your browser, nothing to install. Teachers can set notebooks as assignments."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -35,6 +35,7 @@
       <div class="site-header-inner">
         <a class="brand" href="/" aria-current="page"><!-- doodle:mark --><span>Notebook Lab</span></a>
         <nav class="site-nav" aria-label="Site">
+          <a href="/learn">Learn</a>
           <a href="/playground">Playground</a>
           <a href="#teachers">For teachers</a>
         </nav>
@@ -51,61 +52,115 @@
       <section class="hero">
         <div class="hero-inner">
           <div class="hero-copy">
-            <h1>Course notebooks for AI that run <span class="marked">in the browser<!-- doodle:swash draw --></span>.</h1>
+            <h1>Learn how AI works by building it, <span class="marked">in your browser<!-- doodle:swash draw --></span>.</h1>
             <p class="lede">
-              A teacher hands out an assignment as a notebook. Students run Python and real models in a browser tab on their own computer, and the teacher gets
-              every submission in one table.
+              Short lessons in real Python. You write the tokenizer, the softmax, the sampling and the attention yourself, a few lines at a time, and every
+              step is checked as you go.
             </p>
             <p class="calls">
-              <a class="button primary big" href="/playground">Try a notebook</a>
-              <a class="button big" href="/courses?auth=signup&amp;role=teacher" data-account="out" hidden>Create a teacher account</a>
-              <a class="button big" href="/courses" data-account="in" hidden>My courses</a>
+              <a class="button primary big" href="/lesson/tokens">Start the first lesson</a>
+              <a class="button big" href="/learn">All lessons</a>
             </p>
-            <p class="hero-aside">The playground needs no account. Nothing to install.</p>
+            <p class="hero-aside">Free, and no account needed. Nothing to install.</p>
+            <!-- The other half of the site. It needs accounts, so it shows only where there are some (src/landing.ts). -->
+            <p class="hero-teachers" data-account="out" hidden>
+              Teaching a class? Set notebooks as assignments, and see and grade what your students hand in.
+              <a href="/courses?auth=signup&amp;role=teacher">Create a teacher account</a>
+            </p>
           </div>
 
           <div class="hero-visual">
-            <div class="mock" role="img" aria-label="A notebook in the browser: a code cell loads a speech recognition model with the lab package and prints what it heard; below it, a check cell says “Check passed”.">
+            <div class="mock" role="img" aria-label="A lesson in the browser: a step asks for the softmax function, the learner’s code prints four probabilities, and the next step is marked “Correct”.">
               <div class="mock-bar">
-                <span class="mock-name">01-speech-to-text.ipynb</span>
-                <span class="mock-status"><i></i>graphics card available (WebGPU)</span>
+                <span class="mock-name">Scores to probabilities</span>
+                <span class="mock-status"><i></i>Python is ready</span>
               </div>
-              <p class="mock-text"><b>3. Transcribe.</b> Calling the pipeline returns a dict with the key <code>"text"</code>.</p>
+              <p class="mock-text"><b>Step 3 of 5.</b> Write <code>softmax(z)</code>: it turns a model’s scores into probabilities.</p>
               <div class="mock-cell">
                 <div class="mock-side"><span class="mock-run"></span><span>[3]</span></div>
                 <div class="mock-body">
-                  <pre class="mock-code">asr = <span class="tk">await</span> lab.pipeline(
-    <span class="ts">"automatic-speech-recognition"</span>,
-    MODEL, device=DEVICE)
-result = <span class="tk">await</span> asr(audio)
-<span class="tb">print</span>(result[<span class="ts">"text"</span>])</pre>
-                  <pre class="mock-out"> And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.</pre>
+                  <pre class="mock-code"><span class="tk">def</span> softmax(z):
+    exps = np.exp(z)
+    <span class="tk">return</span> exps / exps.sum()
+
+<span class="tb">print</span>(softmax(logits).round(<span class="tn">3</span>))</pre>
+                  <pre class="mock-out">[0.681 0.25  0.056 0.012]</pre>
                 </div>
               </div>
               <div class="mock-cell is-check">
-                <div class="mock-side"><span class="mock-run"></span><span>[4]</span></div>
+                <div class="mock-side"><span class="mock-run"></span><span>[5]</span></div>
                 <div class="mock-body">
-                  <pre class="mock-code"><span class="tk">assert</span> word_error_rate(
-    <span class="ts">"a b c d"</span>, <span class="ts">"a x c d"</span>) == <span class="tn">0.25</span></pre>
-                  <p class="mock-check"><!-- doodle:tick -->Check passed</p>
+                  <pre class="mock-code">best = words[<span class="tb">int</span>(np.argmax(probs))]
+<span class="tb">print</span>(best)</pre>
+                  <p class="mock-check"><!-- doodle:tick -->Correct</p>
                 </div>
               </div>
             </div>
             <ul class="notes">
               <li class="note note-1"><!-- doodle:arrow-1 draw --><!-- doodle:arrow-short draw --><span>Python, right in the tab</span></li>
-              <li class="note note-2"><!-- doodle:arrow-2 draw --><!-- doodle:arrow-short draw --><span>the model runs on your graphics card</span></li>
-              <li class="note note-3"><!-- doodle:arrow-3 draw --><!-- doodle:arrow-short draw --><span>checks say when you got it</span></li>
+              <li class="note note-2"><!-- doodle:arrow-2 draw --><!-- doodle:arrow-short draw --><span>you write the code</span></li>
+              <li class="note note-3"><!-- doodle:arrow-3 draw --><!-- doodle:arrow-short draw --><span>every step is checked</span></li>
             </ul>
           </div>
+        </div>
+      </section>
+
+      <section class="band lessons" aria-labelledby="lessons-title">
+        <div class="band-inner">
+          <header class="band-head">
+            <h2 id="lessons-title">The lessons</h2>
+            <p>
+              Ten short lessons in three tracks, for people who know a little Python. Each takes six to nine minutes: a few steps, a few lines of code per
+              step, and hints when you are stuck.
+            </p>
+          </header>
+          <ul class="track-list">
+            <li class="track">
+              <!-- doodle:language-model -->
+              <h3>How a language model picks the next word</h3>
+              <p>Text becomes numbers, numbers become probabilities, and one word is drawn.</p>
+              <ol>
+                <li><a href="/lesson/tokens">Text becomes tokens</a></li>
+                <li><a href="/lesson/counting-next-words">A model that counts</a></li>
+                <li><a href="/lesson/softmax">Scores to probabilities</a></li>
+                <li><a href="/lesson/temperature">Temperature</a></li>
+                <li><a href="/lesson/sampling">Choosing the next word</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:sparkle -->
+              <h3>Meaning as vectors</h3>
+              <p>Words become lists of numbers, and similar meanings end up close together.</p>
+              <ol start="6">
+                <li><a href="/lesson/word-vectors">Words as vectors</a></li>
+                <li><a href="/lesson/nearest-words">Nearest words</a></li>
+                <li><a href="/lesson/embedding-table">From ids to vectors</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:attention -->
+              <h3>Attention</h3>
+              <p>The step at the heart of the transformer: every word decides how much to look at every other word.</p>
+              <ol start="9">
+                <li><a href="/lesson/attention-weights">Attention, one word at a time</a></li>
+                <li><a href="/lesson/self-attention">Self-attention</a></li>
+              </ol>
+            </li>
+          </ul>
+          <p class="calls">
+            <a class="button primary" href="/learn">See all lessons</a>
+            <span>Your progress is saved in your browser, and in your account if you make one.</span>
+          </p>
         </div>
       </section>
 
       <section class="band topics" aria-labelledby="topics-title">
         <div class="band-inner">
           <header class="band-head">
-            <h2 id="topics-title">What students can run</h2>
+            <h2 id="topics-title">Go further: full notebooks with real models</h2>
             <p>
-              Six sample notebooks come with the site. Open one in the playground, run it, change it. What you change stays in your browser.
+              Six longer notebooks come with the site: speech, language models, attention and diffusion, with models that run on your own graphics card. Open
+              one in the playground, run it, change it. What you change stays in your browser.
             </p>
           </header>
           <ul class="topic-list">
@@ -233,8 +288,9 @@ result = <span class="tk">await</span> asr(audio)
 
     <footer class="site-footer">
       <a href="/privacy">Privacy</a>
+      <a href="/learn">Learn</a>
       <a href="/playground">Playground</a>
-      <span>Notebook Lab runs notebooks in your browser. No analytics, no tracking.</span>
+      <span>Notebook Lab runs Python in your browser. No analytics, no tracking.</span>
     </footer>
   </body>
 </html>

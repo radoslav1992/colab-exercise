@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      # The sample notebooks are executed under ordinary Python with NumPy (tests/python).
+      # The sample notebooks and every step of every lesson are executed under ordinary Python with NumPy (tests/python).
       - run: pip install numpy
       - run: npm ci
       - run: npm run typecheck
