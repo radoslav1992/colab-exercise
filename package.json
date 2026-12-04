@@ -21,6 +21,8 @@
     "db:migrate:local": "wrangler d1 migrations apply colab-exercise --local",
     "db:migrate:remote": "wrangler d1 migrations apply colab-exercise --remote",
     "reset-link": "node scripts/reset-link.ts",
+    "ai:try": "node --disable-warning=ExperimentalWarning scripts/ai-try.ts",
+    "paddle:try": "node --disable-warning=ExperimentalWarning scripts/paddle-try.ts",
     "doodles": "node scripts/doodles.mjs",
     "deploy": "wrangler deploy"
   },

@@ -4,7 +4,7 @@
  * course.html; 404.html for everything else) and, unless `api` is false, the real API on SQLite in
  * memory. The pieces are the project's own: server/static.ts and server/server.ts.
  */
-export { parseHeaders } from '../../server/static.ts'
+export { headersFor, parseHeaders } from '../../server/static.ts'
 
 export async function startServer({ root, headersFile, port = 0, extraFiles = {}, api = true, ...config }) {
   const site = { root, headersFile, extraFiles }

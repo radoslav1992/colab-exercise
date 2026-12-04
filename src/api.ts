@@ -11,6 +11,7 @@
  * Cache Storage, a BroadcastChannel or an address, and requests go to this site's own /api/ only.
  */
 import { SESSION_HEADER, type AssignmentState, type Role, type StudentStatus } from '../shared/limits.ts'
+import type { DraftRequest, DraftSolution, PlanState } from '../shared/plan.ts'
 import type { CourseProgress } from '../shared/progress.ts'
 import { SECRET_KEY } from './keys.ts'
 
@@ -83,6 +84,8 @@ interface RequestOptions {
   /** Sent as it is (a notebook as JSON text). */
   raw?: string
   query?: Record<string, string | number>
+  /** Stops the request: the server is told that nobody waits for the answer any more. */
+  signal?: AbortSignal
 }
 
 async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, options: RequestOptions = {}): Promise<T> {
@@ -98,9 +101,9 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   let response: Response
   try {
     // Same origin only, and never along a redirect: the header with the secret must not travel anywhere else.
-    response = await fetch(`/api${path}${query}`, { method, headers, body, credentials: 'same-origin', redirect: 'error', cache: 'no-store' })
+    response = await fetch(`/api${path}${query}`, { method, headers, body, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: options.signal })
   } catch {
-    throw new ApiError(0, 'The server could not be reached. Check your connection.')
+    throw new ApiError(0, options.signal?.aborted ? 'Cancelled.' : 'The server could not be reached. Check your connection.')
   }
   let data: Record<string, unknown> | null = null
   if ((response.headers.get('content-type') ?? '').startsWith('application/json')) {
@@ -138,6 +141,10 @@ export interface SiteConfig {
   accounts: boolean
   passwordReset: boolean
   controller: { name: string; contact: string }
+  /** AI drafts of assignment notebooks are set up on this site. */
+  ai: boolean
+  /** The paid plan is on sale: what the checkout page needs, and what the plan page says about the price. Null where it is not set up. */
+  billing: { clientToken: string; sandbox: boolean; priceLabel: string } | null
 }
 
 export interface TeachingCourse {
@@ -283,6 +290,14 @@ export interface SubmissionView {
   notebook: unknown
 }
 
+/** What an AI draft hands back. The notebook is not saved anywhere yet; the solutions are shown to the teacher and kept nowhere. */
+export interface DraftResult {
+  notebook: unknown
+  name: string
+  solutions: DraftSolution[]
+  state: PlanState
+}
+
 export interface AssignmentFields {
   title?: string
   instructions?: string
@@ -310,6 +325,15 @@ export const api = {
   lessonProgress: () => request<{ progress: unknown }>('GET', '/lessons/progress'),
   /** Send this browser's progress; the answer is it merged with what the account had. */
   saveLessonProgress: (progress: CourseProgress) => request<{ progress: unknown }>('PUT', '/lessons/progress', { body: { progress } }),
+
+  /** Where the account stands: its plan and what is left of its AI drafts. */
+  billing: () => request<PlanState>('GET', '/billing'),
+  /** Starts a purchase. The answer is the address of the checkout page with the transaction in it. */
+  checkout: () => request<{ url: string }>('POST', '/billing/checkout'),
+  /** Where the customer changes the card, sees invoices or cancels, on the payment service's site. */
+  portal: () => request<{ url: string; cancelUrl: string | null }>('POST', '/billing/portal'),
+  /** Ask the AI for a starter notebook. Takes up to a minute or two. */
+  draft: (assignmentId: string, body: DraftRequest, signal?: AbortSignal) => request<DraftResult>('POST', `/assignments/${seg(assignmentId)}/draft`, { body, signal }),
 
   courses: () => request<{ teaching: TeachingCourse[]; enrolled: EnrolledCourse[] }>('GET', '/courses'),
   createCourse: (body: { name: string; term: string; description: string }) => request<{ id: string }>('POST', '/courses', { body }),

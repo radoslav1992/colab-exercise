@@ -21,7 +21,8 @@ import { CoursesView } from './views/courses.ts'
 import { NotebookView, type View } from './views/notebook.ts'
 import { errorContent, Page } from './views/page.ts'
 import { ReviewView } from './views/review.ts'
-import { AccountView, loadingView, notFoundView, privacyView, resetView, signInView } from './views/simple.ts'
+import { PlanView } from './views/plan.ts'
+import { AccountView, loadingView, notFoundView, privacyView, resetView, signInView, termsView } from './views/simple.ts'
 import { StarterView } from './views/starter.ts'
 import { WorkView } from './views/work.ts'
 
@@ -75,7 +76,7 @@ export class App {
     this.banner.setAttribute('role', 'status')
     this.banner.hidden = true
     this.host.tabIndex = -1
-    const footer = el('footer', { class: 'site-footer' }, [link({ view: 'privacy' }, 'Privacy'), el('span', {}, ['Notebook Lab runs Python in your browser. No analytics, no tracking.'])])
+    const footer = el('footer', { class: 'site-footer' }, [link({ view: 'privacy' }, 'Privacy'), link({ view: 'terms' }, 'Terms'), el('span', {}, ['Notebook Lab runs Python in your browser. No analytics, no tracking.'])])
     this.root.append(skip, header, this.banner, this.host, footer)
     this.renderHeader()
   }
@@ -119,7 +120,7 @@ export class App {
     this.nav.append(item({ view: 'playground' }, 'Playground', current === 'playground'))
     this.tools.replaceChildren()
     if (user) {
-      const account = item({ view: 'account' }, user.name, current === 'account')
+      const account = item({ view: 'account' }, user.name, current === 'account' || current === 'plan')
       account.classList.add('account-link')
       account.title = `Account of ${user.email}`
       this.tools.append(account)
@@ -210,8 +211,14 @@ export class App {
       case 'account':
         ;[key, make] = needsAccount('account', (u) => new AccountView(u))
         break
+      case 'plan':
+        ;[key, make] = needsAccount('plan', (u) => new PlanView(u))
+        break
       case 'privacy':
         ;[key, make] = [`privacy:${this.sessionReady}`, privacyView]
+        break
+      case 'terms':
+        ;[key, make] = [`terms:${this.sessionReady}`, termsView]
         break
       case 'reset':
         ;[key, make] = ['reset', resetView]

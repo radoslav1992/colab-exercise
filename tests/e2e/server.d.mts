@@ -3,6 +3,7 @@ import type { HeaderRule } from '../../server/static.ts'
 import type { ServerConfig } from '../../server/server.ts'
 
 export function parseHeaders(text: string): HeaderRule[]
+export function headersFor(rules: HeaderRule[], pathname: string): Record<string, string>
 export function startServer(
   options: {
     root: string

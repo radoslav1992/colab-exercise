@@ -1,9 +1,10 @@
 /** Things that must stay true about the project as a whole: pinned versions, headers, sample files. */
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { config, HF_INFERENCE_VERSION, PYODIDE_VERSION, TRANSFORMERS_VERSION } from '../../src/config.ts'
 import { samples } from '../../src/samples.ts'
-import { parseHeaders } from '../e2e/server.mjs'
+import { headersFor, parseHeaders } from '../e2e/server.mjs'
 
 describe('versions', () => {
   it('pins exact versions of everything that is loaded at run time', () => {
@@ -20,6 +21,16 @@ describe('versions', () => {
     expect(installed.version).toBe(PYODIDE_VERSION)
     // The loader builds its package address from its own version, in exactly this form.
     expect(readFileSync('node_modules/pyodide/pyodide.mjs', 'utf8')).toContain('https://cdn.jsdelivr.net/pyodide/v${')
+  })
+})
+
+describe('the server files', () => {
+  it('run as they are under Node, which strips their types but compiles nothing: no parameter properties, enums or namespaces', () => {
+    // Vitest and the Worker's bundler compile TypeScript and accept those; `node server/dev.ts` does not.
+    const files = readdirSync('server').filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'dev.ts')
+    expect(files).toContain('billing.ts')
+    const load = files.map((name) => `await import('./server/${name}')`).join(';')
+    execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', load], { stdio: 'pipe' })
   })
 })
 
@@ -49,6 +60,38 @@ describe('public/_headers', () => {
     expect(all['permissions-policy']).toContain('microphone=(self)')
     expect(all['permissions-policy']).toContain('camera=()')
     expect(Object.keys(all)).not.toContain('set-cookie')
+  })
+
+  it('lets Paddle in on the payment page only, with one policy of its own, not two added up', () => {
+    const csp = (path: string) => headersFor(rules, path)['Content-Security-Policy']
+    const pay = headersFor(rules, '/checkout')
+    // Exactly one policy, the page's own: the general one is detached, so the two are not joined with a comma.
+    expect(pay['Content-Security-Policy']).not.toContain(',')
+    expect(pay['Content-Security-Policy']).toContain("script-src 'self' https://*.paddle.com;")
+    expect(pay['Content-Security-Policy']).toContain('frame-src https://*.paddle.com;')
+    expect(pay['Content-Security-Policy']).not.toContain('jsdelivr')
+    expect(pay['Content-Security-Policy']).not.toContain('wasm-unsafe-eval')
+    expect(pay['Content-Security-Policy']).toContain("frame-ancestors 'none'")
+    expect(pay['Content-Security-Policy']).toContain("object-src 'none'")
+    expect(pay['Permissions-Policy']).toContain('payment=(self "https://*.paddle.com")')
+    expect(pay['Permissions-Policy']).toContain('microphone=()')
+    // The other security headers stay on the page.
+    expect(pay['X-Frame-Options']).toBe('DENY')
+    expect(pay['Strict-Transport-Security']).toContain('max-age=')
+    // Nothing else on the site loads or frames anything from Paddle.
+    for (const path of ['/', '/playground', '/plan', '/courses', '/assets/app.js', '/checkout.html', '/checkout/']) {
+      const headers = headersFor(rules, path)
+      expect(JSON.stringify(headers), path).not.toContain('paddle')
+      expect(headers['Content-Security-Policy'], path).toBe(csp('/'))
+    }
+  })
+
+  it('combines the rules of an address the way Cloudflare does', () => {
+    const made = parseHeaders('/*\n  A: one\n  B: keep\n/x\n  ! A\n  A: two\n  B: more\n/x/*\n  ! B\n')
+    expect(headersFor(made, '/other')).toEqual({ A: 'one', B: 'keep' })
+    // A detached header is taken away first, then the rule's own is set; one that was not detached is added to.
+    expect(headersFor(made, '/x')).toEqual({ A: 'two', B: 'keep, more' })
+    expect(headersFor(made, '/x/y')).toEqual({ A: 'one' })
   })
 
   it('does not enable cross-origin isolation in this prototype', () => {

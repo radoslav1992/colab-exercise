@@ -6,7 +6,7 @@
  * one statement that also checks the allowance, so that two requests at the same moment cannot
  * both take the last draft. A draft that fails is given back.
  */
-import { PAID_STATUSES, PLAN, type PlanState } from '../shared/plan.ts'
+import { isOpenStatus, PAID_STATUSES, PLAN, type PlanState } from '../shared/plan.ts'
 import { newId } from './crypto.ts'
 import type { SubscriptionNotice } from './paddle.ts'
 import type { SqlDb } from './sql.ts'
@@ -30,10 +30,14 @@ export interface SubscriptionRow {
 export type Reservation = { ok: true; id: string; plan: 'free' | 'paid' } | { ok: false; plan: 'free' | 'paid' }
 
 export class Plans {
-  constructor(
-    private readonly db: SqlDb,
-    private readonly now: () => number = Date.now,
-  ) {}
+  // Plain fields, not parameter properties: Node runs this file by stripping the types (server/dev.ts), which cannot turn those into code.
+  private readonly db: SqlDb
+  private readonly now: () => number
+
+  constructor(db: SqlDb, now: () => number = Date.now) {
+    this.db = db
+    this.now = now
+  }
 
   subscription(userId: string): Promise<SubscriptionRow | null> {
     return this.db.prepare('SELECT * FROM subscriptions WHERE user_id = ?').bind(userId).first<SubscriptionRow>()
@@ -46,7 +50,7 @@ export class Plans {
 
   /** A subscription that could still be charged, or can be resumed: it has to be cancelled with the payment service before the account goes. */
   static open(sub: SubscriptionRow | null): boolean {
-    return sub !== null && (PAID_STATUSES.includes(sub.status) || sub.status === 'paused')
+    return sub !== null && isOpenStatus(sub.status)
   }
 
   /** Which allowance applies, and since when its drafts are counted. */

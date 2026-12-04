@@ -20,7 +20,8 @@
 .landing h1,
 .landing h2,
 .landing h3,
-.lost-page h1 {
+.lost-page h1,
+.checkout-page h1 {
   margin: 0;
   font-family: var(--serif);
   font-weight: 600;
@@ -971,9 +972,10 @@
   }
 }
 
-/* --- Page not found (404.html) -------------------------------------------------------------------- */
+/* --- Page not found (404.html) and the payment page (checkout.html) --------------------------------- */
 
-.lost-page {
+.lost-page,
+.checkout-page {
   max-width: 34rem;
   margin: 0 auto;
   padding: 12vh 16px 48px;
@@ -984,16 +986,19 @@
   margin: 0 0 18px -8px;
 }
 
-.lost-page h1 {
+.lost-page h1,
+.checkout-page h1 {
   font-size: 2.2rem;
   line-height: 1.15;
   letter-spacing: -0.02em;
 }
 
-.lost-page p {
+.lost-page p,
+.checkout-page p {
   margin: 10px 0 0;
 }
 
-.lost-page .calls {
+.lost-page .calls,
+.checkout-page .calls {
   margin-top: 22px;
 }

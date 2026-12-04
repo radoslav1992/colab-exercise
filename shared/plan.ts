@@ -40,6 +40,11 @@ export interface DraftRequest {
 /** The service's statuses in which the plan is in force. A payment that is late (past_due) still counts: the service retries it and cancels the plan if it fails for good. */
 export const PAID_STATUSES: readonly string[] = ['active', 'trialing', 'past_due']
 
+/** A subscription that could still be charged or resumed (a paused one can): it has to be ended with the payment service before the account goes. */
+export function isOpenStatus(status: string | null): boolean {
+  return status !== null && (PAID_STATUSES.includes(status) || status === 'paused')
+}
+
 /** Where the account stands, as GET /api/billing says it. */
 export interface PlanState {
   /** Payments are set up on this site. */

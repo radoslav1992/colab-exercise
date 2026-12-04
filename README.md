@@ -29,6 +29,8 @@ With an account:
 - **Student work.** Opening an assignment makes the student's own copy. It is saved on the server while they type (with a visible state) and in the browser, so that work survives a closed tab and a lost connection. A second tab cannot silently overwrite newer work: the server refuses a save on top of an old version, and the student chooses "Keep mine" or "Load the newer one".
 - **Submit.** Stores a snapshot with the server's time. Submitting again is allowed until the assignment is closed; the latest snapshot and the count are kept, and a submission after the due time is marked late. The page also reports how many check cells passed in the last run. That number is shown everywhere as *reported by the student's browser, not proof*: it can be faked.
 - **Review.** A table of all enrolled students: status (not started, in progress, submitted, submitted late), submission time, reported checks, grade, feedback, and counts at the top. A submission opens in the notebook view with the outputs as submitted; the teacher can run and change cells, and nothing done there is saved or changes the submission. Grade (a number) and feedback (plain text or Markdown) per submission; students see them once the teacher releases the grades of the assignment. One submission downloads as `.ipynb`, all of them as one `.zip` built in the browser, the table as CSV.
+- **AI drafts** (optional, needs setup, see [AI drafts and the paid plan](#ai-drafts-and-the-paid-plan)). On the starter notebook of an assignment a teacher can press "Draft with AI", say what the notebook is about (topic, level, number of exercises, other wishes), and get a starter notebook written by an AI model: explanations, exercises with a gap for the student, a check cell for each, and solutions that only the teacher sees, in the dialog, kept nowhere. The draft goes into the editor, can be undone, and is saved like anything else the teacher types. An account can have 3 drafts in total for free; with the paid plan, 60 in each billing period.
+- **A paid plan** (optional) sold by Paddle, the seller of record: Subscribe, a payment window, "Manage subscription" in Paddle's customer portal, terms and refunds at `/terms`. The site keeps no card details.
 - **Privacy page** at `/privacy`: what is stored, where, how long, how to delete it.
 
 Notebooks are treated as untrusted input everywhere: rendered Markdown and every HTML or SVG output go through a sanitizer (DOMPurify), the site ships a Content-Security-Policy without inline scripts, and code in a notebook cannot use the session of whoever runs it ([security model](#security-model)).
@@ -43,6 +45,8 @@ npm run dev          # the site on http://localhost:5173 and the API on :8787 (S
 ```
 
 `npm run dev` starts two things: the API (`server/dev.ts`, restarted when server code changes, password reset emails printed to the terminal) and Vite, which serves the site and passes `/api` on. The site loads Pyodide and the model libraries from the jsDelivr CDN; `npm run dev -- --mode e2e` uses Pyodide from `node_modules` and stand-ins for the model libraries instead, so it works without internet.
+
+To try the AI drafts without any account with an AI service, start the API with the fake writer, which answers a fixed notebook without asking any model: `AI_PROVIDER=fake npm run dev`. Then "Draft with AI" shows up on a starter notebook. (The paid plan needs Paddle's sandbox, see below.)
 
 Other ways to run it:
 
@@ -63,7 +67,7 @@ npx wrangler deploy --dry-run   # bundles the Worker and lists the bindings; upl
 npm run doodles      # draw the doodles again (src/doodles/*.svg, public/favicon.svg); only needed after changing scripts/doodles.mjs
 ```
 
-`npm run test:e2e` builds a second bundle (`dist-e2e/`) that needs no internet. The notebook tests run against a Node server (the build folder served like Cloudflare serves it, plus the API on SQLite in memory). The tests of the landing page, accounts and courses, and of lesson progress in an account, run against the real Worker under `wrangler dev` with a local D1 database, whose schema is applied by `wrangler d1 migrations apply`; if `wrangler dev` cannot start, they fall back to the Node server and say so. The lessons themselves run against the Node server, the first two from start to finish (they are plain Python; the offline bundle has no NumPy). `E2E_SUITE=accounts` or `E2E_SUITE=notebooks` runs one half, `SCREENSHOT_DIR=…` saves screenshots.
+`npm run test:e2e` builds a second bundle (`dist-e2e/`) that needs no internet. The notebook tests run against a Node server (the build folder served like Cloudflare serves it, plus the API on SQLite in memory). The tests of the landing page, accounts and courses, and of lesson progress in an account, run against the real Worker under `wrangler dev` with a local D1 database, whose schema is applied by `wrangler d1 migrations apply`; if `wrangler dev` cannot start, they fall back to the Node server and say so. The lessons themselves run against the Node server, the first two from start to finish (they are plain Python; the offline bundle has no NumPy). The AI drafts and the plan are tested on a Node server of their own (`tests/e2e/plan.mjs`) that has them set up with a fake writer and a fake Paddle API; Paddle.js, which comes from the internet, is answered by a stub, and Paddle's notices are signed in the test with the secret of a made-up notification destination. `E2E_SUITE=accounts` or `E2E_SUITE=notebooks` runs one half, `SCREENSHOT_DIR=…` saves screenshots, and a name as the first argument (`node tests/e2e/run.mjs "plan and AI"`) runs the tests whose name contains it.
 
 ## Deployment, for the owner
 
@@ -71,11 +75,43 @@ The D1 database exists already, with the schema applied and no data: `colab-exer
 
 1. **Fill in the two placeholders** in `wrangler.jsonc` under `vars`: `CONTROLLER_NAME` (who is responsible for the data: you, or the university) and `CONTROLLER_CONTACT` (an email address for questions about data). They appear on the privacy page and in the "forgot password" dialog. While they are empty the privacy page shows a marked "NOT SET" notice. Nothing in the repository invents them.
 2. **Read the privacy text** (`src/legal.ts`, shown at `/privacy`) and change what does not fit your situation. It describes what the code does; whether it is sufficient for your university is your call.
-3. **Migrations are applied.** `migrations/0001_init.sql` was applied on 26 November 2026 and `migrations/0002_lesson_progress.sql`, the table for progress in the lessons, on 2 December 2026; both are recorded in the database's `d1_migrations` table. 0002 was run as its single `CREATE TABLE` statement and then recorded by hand, so `npm run db:migrate:remote` (that is `wrangler d1 migrations apply colab-exercise --remote`, after `npx wrangler login`) has nothing left to do today. Use it for the next migration. 0002 added one table and changed nothing that exists. Without it the lessons would still work, but progress would stay in the browser: saving it to an account would fail, and the line under the map would say that it is saved in this browser.
+3. **Migrations.** `migrations/0001_init.sql` was applied on 26 November 2026 and `migrations/0002_lesson_progress.sql`, the table for progress in the lessons, on 2 December 2026; both are recorded in the database's `d1_migrations` table (0002 was run as its single `CREATE TABLE` statement and then recorded by hand). **`migrations/0003_plans.sql` (the tables for the plan and the AI drafts) is not applied yet:** run `npm run db:migrate:remote` (that is `wrangler d1 migrations apply colab-exercise --remote`, after `npx wrangler login`) before you deploy this version: deleting an account and the Worker's daily clean-up read those tables whether or not the AI or the plan is switched on, and fail without them. 0003 only adds two tables and an index (`CREATE … IF NOT EXISTS`) and changes nothing that exists. 0002 added one table and changed nothing that exists. Without it the lessons would still work, but progress would stay in the browser: saving it to an account would fail, and the line under the map would say that it is saved in this browser.
 4. **Deploy:** `npm run deploy` (wrangler builds the site first). The deployment changes from "static files only" to "static files plus a Worker for `/api/*`", and creates the daily cron trigger.
 5. **Check:** open the site: the landing page shows "Sign in" next to the theme button, and "Create a teacher account" under the calls for learners. Do the first lesson ("Start the first lesson"), then the third, which is the first that needs NumPy. Create a teacher account, a course and an assignment; in a private window create a student account, join with the code, submit. Then go through the [laptop checklist](#test-checklist-for-a-real-laptop).
 6. **Password resets.** Without an email binding, "Forgot your password?" tells people to write to `CONTROLLER_CONTACT`. You then run `npm run reset-link -- their@address --base=https://<the site>` and send them the link it prints (it works once, for 24 hours; send it only to the address of the account).
-7. **Optional: reset emails.** Needs a domain set up for Email Sending in the Cloudflare account. Then uncomment `send_email` in `wrangler.jsonc`, set `APP_URL` and `MAIL_FROM` under `vars`, and deploy again. This path has not been tested against the real email service.
+7. **Optional: AI drafts and the paid plan.** See [AI drafts and the paid plan](#ai-drafts-and-the-paid-plan) below. Without the settings listed there the site works as before: no button, no plan.
+8. **Optional: reset emails.** Needs a domain set up for Email Sending in the Cloudflare account. Then uncomment `send_email` in `wrangler.jsonc`, set `APP_URL` and `MAIL_FROM` under `vars`, and deploy again. This path has not been tested against the real email service.
+
+### AI drafts and the paid plan
+
+Both are off until their settings exist, and either can be on without the other: with only the AI, an account gets its 3 free drafts and then the plan page says that subscriptions are not on sale yet.
+
+**Costs and who pays whom.** The AI model is paid by the call to the AI service (below). The plan is sold by **Paddle**, which is the seller of record: it takes the payment, collects and pays VAT and sales tax, sends the invoices and handles refunds and chargebacks, and pays you out, minus its fee. You do not do the accounting for single sales, but you still declare Paddle's payouts as income wherever you are taxed.
+
+**The AI, through fal.ai.** The server calls fal.ai's OpenAI-compatible chat endpoint (`https://fal.run/openrouter/router/openai/v1/chat/completions`, `server/ai.ts`) with the model named in `AI_MODEL`, so a different model is a changed setting, not code. The default is `google/gemini-2.5-flash`, which is cheap; a better model (any model id fal.ai lists for that endpoint) writes better exercises and costs more per draft. A draft is one call with about 12,000 tokens at most.
+
+1. Create an API key at fal.ai and store it as a secret: `npx wrangler secret put FAL_KEY`.
+2. Optional: choose the model: set `AI_MODEL` under `vars` in `wrangler.jsonc` (for example `"AI_MODEL": "anthropic/claude-sonnet-5-5"` once you can afford it).
+3. **Try one real draft before you rely on it.** The endpoint and the shape of its answer were written from fal.ai's documentation as far as it could be read here and are tested only against a fake. `FAL_KEY=… npm run ai:try` (optionally with `AI_MODEL=…` and a topic as the argument) asks for one draft the way the site does and prints how many cells, checks and solutions came back and how long it took; it costs one draft's worth of the AI service and touches nothing else. If it says `fal.ai answered 4xx` or that the draft cannot be used, `server/ai.ts` (`falWriter`) is where to look: it accepts `choices[0].message.content` or `output`. Then press "Draft with AI" once on a real starter notebook (`FAL_KEY=… npm run dev`).
+
+**The plan, through Paddle.** The server makes a transaction for the signed-in account (`custom_data.user_id`), the payment page `/checkout` opens Paddle's window for it, and Paddle tells the server with a signed message (a webhook) who has the plan. The page never decides that. Try everything in Paddle's **sandbox** first (`PADDLE_ENVIRONMENT=sandbox`), with its own account, key, price and notification destination, which are separate from the live ones.
+
+1. In Paddle, make a **product** and a **recurring monthly price** for it, and copy the price id (`pri_…`).
+2. **Developer tools › Authentication:** make a server-side **API key** with permission to write transactions and customer portal sessions, and to write subscriptions (to cancel one when somebody deletes their account), and a **client-side token** (`live_…` or `test_…`).
+3. **Developer tools › Notifications:** add a destination with the address `https://<your site>/api/paddle/webhook` and the events `subscription.created`, `subscription.activated`, `subscription.updated`, `subscription.canceled`, `subscription.paused`, `subscription.resumed`, `subscription.past_due` and `subscription.trialing`. Copy its **secret key**. The server answers a notice without a valid signature with 403 and applies one only if it is not older than the last one it applied, so late, repeated and out-of-order notices are harmless.
+4. **Checkout › Checkout settings:** set the **default payment link** to `https://<your site>/checkout`. Paddle must approve the domain, and for the live account it reviews the website first: it needs pricing, the terms and refunds (`/terms`) and the privacy page (`/privacy`) to be reachable. Fill in `CONTROLLER_NAME` and `CONTROLLER_CONTACT` before you apply, and read `/terms` and `/privacy` as the text you stand behind: **`src/legal.ts` is a draft, not legal advice**, and the refund period (`REFUND_DAYS`, 14 days) is your decision.
+5. Store the two secrets: `npx wrangler secret put PADDLE_API_KEY` and `npx wrangler secret put PADDLE_WEBHOOK_SECRET`.
+6. Set under `vars` in `wrangler.jsonc`: `PADDLE_PRICE_ID` (`pri_…`), `PADDLE_CLIENT_TOKEN` (public by design), `PADDLE_ENVIRONMENT` (`sandbox` or `production`), `PLAN_PRICE_LABEL` (the text next to the button, for example `"€5 a month"`; it must match the price in Paddle, the site does not read it from there) and `APP_URL` (`https://<your site>`, so that the payment page address does not depend on the request).
+7. `PADDLE_API_KEY=… PADDLE_PRICE_ID=… PADDLE_ENVIRONMENT=sandbox APP_URL=https://<your site> npm run paddle:try` makes one checkout the way the site does and prints its address, which should be on `https://<your site>/checkout`: it checks the key, the price and the default payment link without charging anyone.
+8. Deploy, then in the sandbox: subscribe with Paddle's test card, check that `/plan` changes to "You have the plan", press "Manage subscription", cancel, and delete the test account to see that its subscription is cancelled.
+
+Notes for running it:
+
+- **Paddle's address for the sandbox API** (`https://sandbox-api.paddle.com`) and the content-security-policy for `/checkout` in `public/_headers` were written from memory and documentation, not tried against Paddle. If the payment window does not open, the browser console on `/checkout` names the blocked address: add it to that one rule.
+- **The payment page is the only page that loads anything from Paddle** (Paddle.js from `cdn.paddle.com`, its payment window in a frame). Its own `Content-Security-Policy` is set in `public/_headers` by first detaching the general one (`! Content-Security-Policy`): Cloudflare adds up the values of a header that several matching rules set, and two policies would both have to allow a script. Paddle.js runs on this site's origin there, like any script on it; that is the way Paddle's checkout is built, and the page does nothing else.
+- **What the allowance counts.** Each draft is reserved with one statement before the AI is asked (so two requests at the same moment cannot both take the last draft) and given back if the AI fails. A reservation that is more than 10 minutes old is ignored, and the daily clean-up deletes it. The free 3 are per account and in total; somebody who makes new accounts gets 3 more each time, which only the rate limits on sign-up slow down.
+- **What is kept about a draft:** that one was made, by which account, when, and against which allowance. Never the text typed or the notebook that came back (`server/app.ts` logs counts only).
+- **Deleting an account** cancels an open subscription at Paddle first, immediately and without a refund, and refuses (503) if that fails, so nobody keeps being charged for a deleted account.
 
 Pull-request previews do not get the database (on purpose: a preview must never touch real accounts). There the API answers 503, the landing page shows no sign-in or sign-up control, and the app is the lessons and the playground, with progress kept in the browser.
 
@@ -101,7 +137,7 @@ Not known from here, to check once: whether your Workers plan's CPU limit is eno
 
 No UI framework: the pages are built with a few DOM helpers (`src/ui/dom.ts`). Messages between page and worker are listed in `src/runtime/protocol.ts`.
 
-**Addresses.** `/` is the landing page. Every view of the app has its own address: `/learn`, `/lesson/<name>` (one per lesson), `/playground`, `/courses`, `/course?id=…`, `/assignment?id=…`, `/starter?id=…`, `/submission?id=…&student=…`, `/account`, `/privacy`, `/reset`. Each one is a real file: the site has three documents, `index.html` (the landing page), `app.html` (the app) and `404.html`, and the build writes `app.html` as `playground.html`, `learn.html`, `lesson/tokens.html`, `courses.html`, `course.html` and so on (`vite.config.ts`); Cloudflare serves `/course` from `course.html`. So reload and back/forward work on every view without the Worker serving pages, and any other address is a real 404 (`404.html`). Which course or assignment is meant is in the query string; an id that does not exist gets the app's "Not found" page. A lesson that does not exist is a real 404 too. In the app, the brand leads to "My courses" for a teacher who is signed in, to the lessons for anybody else who is signed in, and to the landing page for everybody else; signing out ends on the landing page.
+**Addresses.** `/` is the landing page. Every view of the app has its own address: `/learn`, `/lesson/<name>` (one per lesson), `/playground`, `/courses`, `/course?id=…`, `/assignment?id=…`, `/starter?id=…`, `/submission?id=…&student=…`, `/account`, `/plan`, `/privacy`, `/terms`, `/reset`. Each one is a real file: the site has four documents, `index.html` (the landing page), `app.html` (the app), `checkout.html` (the payment page `/checkout`, the only one that loads Paddle.js, with a Content-Security-Policy of its own) and `404.html`, and the build writes `app.html` as `playground.html`, `learn.html`, `lesson/tokens.html`, `courses.html`, `course.html` and so on (`vite.config.ts`); Cloudflare serves `/course` from `course.html`. So reload and back/forward work on every view without the Worker serving pages, and any other address is a real 404 (`404.html`). Which course or assignment is meant is in the query string; an id that does not exist gets the app's "Not found" page. A lesson that does not exist is a real 404 too. In the app, the brand leads to "My courses" for a teacher who is signed in, to the lessons for anybody else who is signed in, and to the landing page for everybody else; signing out ends on the landing page.
 
 **The same API in two places.** `server/app.ts` runs on Cloudflare Workers with D1 (`worker/index.ts`) and on Node with SQLite (`server/server.ts`, through a D1-style interface in `server/db.ts`). Local development and the API tests use the Node side with the real migration file.
 
@@ -199,7 +235,7 @@ Every part is required except `> success:`. The parser (`src/learn/parse.ts`) re
 
 ## Data model
 
-Two migrations: `migrations/0001_init.sql` (accounts and courses) and `migrations/0002_lesson_progress.sql` (progress in the lessons). Times are UTC milliseconds. Notebooks are stored as compact `.ipynb` JSON text.
+Three migrations: `migrations/0001_init.sql` (accounts and courses), `migrations/0002_lesson_progress.sql` (progress in the lessons) and `migrations/0003_plans.sql` (the plan and the AI drafts). Times are UTC milliseconds. Notebooks are stored as compact `.ipynb` JSON text.
 
 | Table | Key columns | Notes |
 |---|---|---|
@@ -213,10 +249,12 @@ Two migrations: `migrations/0001_init.sql` (accounts and courses) and `migration
 | `work` | (`assignment_id`, `user_id`), `course_id`, `version`, `updated_at`, `notebook` | a student's own copy; `version` goes up with every save |
 | `submissions` | (`assignment_id`, `user_id`), `course_id`, `submitted_at`, `first_submitted_at`, `count`, `late`, `checks_passed`, `checks_total`, `grade`, `feedback`, `graded_at`, `notebook` | the latest snapshot; the checks are what the browser reported |
 | `lesson_progress` | `user_id` (key), `updated_at`, `data` | one row per account: the progress in all lessons as JSON (`shared/progress.ts`), at most 400 kB |
+| `subscriptions` | `user_id` (key), `customer_id`, `subscription_id` (unique), `status`, `period_start`, `period_end`, `ends_at`, `event_at`, `updated_at` | what Paddle last said about the account's plan; a notice older than `event_at` is not applied. No card or invoice data |
+| `ai_drafts` | `id`, `user_id`, `plan` (`free` or `paid`), `state` (`pending` or `done`), `created_at` | one row per draft, to count the allowance. No prompt, no answer |
 
 What deleting takes along (foreign keys with `ON DELETE CASCADE`, tested in `server/migrations.test.ts`):
 
-- an **account**: its sessions and reset links, its progress in the lessons, the courses it owns (and everything in them), its enrollments;
+- an **account**: its sessions and reset links, its progress in the lessons, its plan and its AI drafts, the courses it owns (and everything in them), its enrollments;
 - a **course**: its enrollments and assignments;
 - an **enrollment** (a student leaves or is removed): that student's work, submissions and grades in the course;
 - an **assignment**: every student's copy, submission and grade for it.
@@ -229,12 +267,15 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 
 | Route | | What it does |
 |---|---|---|
-| `GET /config` | | whether accounts exist here, whether reset emails can be sent, the data controller |
+| `GET /config` | | whether accounts exist here, whether reset emails can be sent, the data controller, whether AI drafts and the plan are set up (and Paddle's public token) |
 | `GET /auth/session` | | who is signed in (`user: null` if nobody) |
 | `POST /auth/register`, `/auth/login` | | start a session: sets the cookie, returns the session secret once |
 | `POST /auth/logout`, `/auth/password`, `/auth/profile`, `/auth/delete` | S | sign out, change password, change name or role, delete the account (asks for the password) |
 | `POST /auth/forgot`, `/auth/reset` | | email a reset link (503 without the email binding); set a new password with a link's token |
 | `GET /lessons/progress`, `PUT /lessons/progress` | S | my progress in the lessons; send this browser's copy and get back the merge of it and the stored one (a second device that saves at the same moment is merged too, not overwritten) |
+| `GET /billing` | S | where the account stands: free or paid, drafts used and left, when the plan renews or ends |
+| `POST /billing/checkout`, `POST /billing/portal` | S | start a purchase (the answer is the payment page's address with Paddle's transaction in it; 409 if the account has the plan); the address of Paddle's customer portal |
+| `POST /paddle/webhook` | | Paddle's notices. Only a valid signature counts (403 otherwise) |
 | `GET /courses`, `POST /courses`, `POST /courses/join` | S | my courses; create one; join by code |
 | `GET /courses/:id` | S | the course: for the teacher with join code, roster and assignments; for a student with their assignments and status |
 | `PATCH /courses/:id`, `DELETE /courses/:id`, `POST /courses/:id/code`, `DELETE /courses/:id/students/:userId` | T | change, archive, delete; new join code; remove a student |
@@ -243,6 +284,7 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 | `GET /assignments/:id` | S | for the teacher with the table of students; for a student with their own status (and grade, once released) |
 | `PATCH /assignments/:id`, `DELETE /assignments/:id` | T | fields, state, release of grades; delete |
 | `GET /assignments/:id/starter`, `PUT /assignments/:id/starter?version=N&name=…` | T | read and store the starter (the notebook is the request body) |
+| `POST /assignments/:id/draft` | T | an AI draft of the starter notebook: `{topic, level, exercises, notes}` in, `{notebook, name, solutions, state}` out. Nothing is stored but the count. 402 when the allowance is used up, 503 without AI, 502 when the answer cannot be used (it is then not counted) |
 | `POST /assignments/:id/work`, `PUT /assignments/:id/work?version=N` | St | open (the first time: copy the starter); save on top of version N, else 409 |
 | `POST /assignments/:id/submit` | St | snapshot of the saved copy, with the reported checks |
 | `GET /assignments/:id/submissions/:userId`, `PUT …/grade` | T | one submission with its notebook; grade and feedback |
@@ -266,6 +308,8 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 - **No foreign script on the page.** A script that runs in the page itself can read `localStorage` (the session secret, the Hugging Face token) and act as the person. Two things keep notebook content from becoming script: the sanitizer (DOMPurify, `src/notebook/sanitize.ts`) on every piece of Markdown and HTML, including assignment instructions and feedback, and the Content-Security-Policy in `public/_headers` (no inline script, scripts only from this site and jsDelivr). Loosening either one weakens this model.
 - **No address on this site serves a user's content as a script or a page.** If one did, notebook code could load it as a service worker or a document of this origin. That is why the API answers JSON only and why uploads are never served as files.
 - **The browser.** `localStorage` not being available in workers, HttpOnly cookies and the same-origin policy are properties of the browser.
+
+**The plan and the AI.** Who has the plan is decided only by Paddle's signed notices (HMAC-SHA256 over the exact body, five minutes of tolerance, compared without leaking where they differ); a purchase is tied to its account by an id the server put into the transaction, not by an email address. The prices and the account are fixed when the server makes the transaction, so the payment page cannot change them. Teachers' text goes to the AI only in the user message, and the instructions to the AI say that the text is data, not commands; whatever comes back is parsed as data and checked (cell types, sizes, the solution cells removed from the notebook) before it reaches the page, and rendered like any other notebook (sanitized). The AI key and the Paddle keys are Worker secrets and are never sent to the page; the one value Paddle's page needs, the client-side token, is public by design.
 
 **What it does not defend against.**
 
@@ -448,7 +492,11 @@ Before you start: `npm install && npm run dev`, open the playground ("Playground
 - **Browser storage.** The playground, the progress in the lessons and the local copies of course notebooks use localStorage (about 5 MB per site). When it is full, a notebook is kept there without outputs and the page says so; course notebooks are on the server anyway.
 - **matplotlib** figures are shown after a cell on a best-effort basis that has not been tested; the samples draw with `lab.show` and SVG instead.
 - **Secrets in localStorage** (the session secret, a Hugging Face token) are readable by any script that runs in the page. The sanitizer and the Content-Security-Policy are there to keep foreign scripts out; see "Security model".
-- No analytics. One cookie, the session cookie, and only for people who sign in.
+- **The AI can be wrong.** A draft can have errors in its text, exercises, solutions and checks, and its checks can be too lax or too strict. The dialog and the terms say that the teacher must read and run it. The server checks the shape of a draft, not whether its solutions pass its checks.
+- **The AI service and Paddle are untried against the live services.** The AI call and the sandbox address of Paddle's API are written from documentation and tested against fakes; the content-security-policy of the payment page is a best guess. See [AI drafts and the paid plan](#ai-drafts-and-the-paid-plan) for what to try first.
+- **One plan, one price, one currency.** No yearly price, no seats for a department, no free trial, no coupons from the site (Paddle can do some of them, but the page does not know about them).
+- **Free drafts and new accounts.** The 3 free drafts belong to an account, so a new account has 3 more; only the sign-up rate limit slows that down.
+- No analytics. One cookie, the session cookie, and only for people who sign in (on the payment page Paddle's window may set its own).
 
 ## Next steps
 
@@ -465,6 +513,7 @@ Before you start: `npm install && npm run dev`, open the playground ("Playground
 ```
 index.html                the landing page ("/"); src/landing.ts, src/landing.css
 app.html, src/            the app (TypeScript); written as playground.html, courses.html, ... by the build
+checkout.html             the payment page ("/checkout"); src/checkout.ts loads Paddle.js
 404.html                  what an unknown address gets
 lessons/                  the lessons of the self-paced course, one Markdown file each
   src/base.css            colours, fonts, buttons, header and footer, shared by the landing page and the app
@@ -479,10 +528,11 @@ lessons/                  the lessons of the self-paced course, one Markdown fil
   src/runtime/            the Python worker and what the page does for it
 shared/limits.ts          limits and rules that server and page both use
 shared/progress.ts        progress in the lessons: its shape, its limits, and the merge of two copies
-server/                   the API (Hono), SQLite for local runs, rate limits, the daily sweep
+shared/plan.ts            the plan: the allowance of drafts, what the AI dialog may ask, the shape of the plan's state
+server/                   the API (Hono), SQLite for local runs, rate limits, the daily sweep; ai.ts (AI drafts through fal.ai), paddle.ts (Paddle's API and notices), billing.ts (the plan and the allowance), settings.ts (their environment variables)
 worker/index.ts           Cloudflare Workers entry
 migrations/               the D1 schema
-scripts/                  dev.mjs (API + Vite), reset-link.ts, doodles.mjs (draws the doodles and the icon), lessons-json.ts (the lessons for the Python tests)
+scripts/                  dev.mjs (API + Vite), reset-link.ts, ai-try.ts and paddle-try.ts (try the AI and Paddle once), doodles.mjs (draws the doodles and the icon), lessons-json.ts (the lessons for the Python tests)
 python/lab/               the lab package (Python, bundled into the worker)
 notebooks/                the six sample notebooks
 public/_headers           security headers for the pages and files

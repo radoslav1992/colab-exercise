@@ -28,6 +28,7 @@ import { loadPlaywright, notebook, Suite } from './helpers.mjs'
 import { register as registerLab } from './lab.mjs'
 import { register as registerLanding, registerWithoutAccounts } from './landing.mjs'
 import { register as registerLessons } from './lessons.mjs'
+import { register as registerPlan, startPlanSite } from './plan.mjs'
 import { startServer } from './server.mjs'
 import { startWorker } from './worker.mjs'
 
@@ -100,7 +101,7 @@ async function accountsSite() {
       return {
         site: { kind: 'worker', url: worker.url, passwordReset: false, resetLink: (email) => worker.resetLink(email) },
         noDatabase: { url: noDatabase.url },
-        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
+        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql', '0003_plans.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
         close: async () => {
           await worker.close()
           await noDatabase.close()
@@ -155,6 +156,7 @@ if (half !== 'accounts') {
 }
 // The build folder as plain files, without the API: what any static host or `vite preview` serves.
 let filesOnly = null
+let planSite = null
 if (half !== 'notebooks') {
   registerLanding(suite, env)
   registerLessons(suite, env)
@@ -163,6 +165,9 @@ if (half !== 'notebooks') {
     registerWithoutDatabase(suite, env)
     registerWithoutAccounts(suite, env, { url: accounts.noDatabase.url, what: 'the Worker without a database', expected: [] })
   }
+  // The AI drafts and the paid plan, on a Node server of their own that has them set up (a fake writer, a fake Paddle).
+  planSite = await startPlanSite({ startServer, root: dist, headersFile: join(repo, 'public', '_headers'), controller: CONTROLLER })
+  registerPlan(suite, { ...env, planSite })
   filesOnly = await startServer({ root: dist, headersFile: join(repo, 'public', '_headers'), api: false })
   // Without an API the question "what does this deployment offer?" gets a 404, which the browser reports.
   registerWithoutAccounts(suite, env, { url: filesOnly.url, what: 'files only, no API', expected: [/status of 404/] })
@@ -177,6 +182,7 @@ try {
   await micBrowser.close()
   await accounts.close()
   await filesOnly?.close()
+  await planSite?.close()
   await server.close()
 }
 process.exit(ok ? 0 : 1)
