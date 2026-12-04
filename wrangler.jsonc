@@ -18,8 +18,8 @@
     "run_worker_first": ["/api/*"]
   },
   "observability": { "enabled": true },
-  // Accounts, courses, assignments, work and submissions. Schema: migrations/0001_init.sql,
-  // applied once with `npm run db:migrate:remote`.
+  // Accounts, courses, assignments, work, submissions, lesson progress, plans and AI drafts.
+  // Schema: migrations/*.sql, applied with `npm run db:migrate:remote`.
   "d1_databases": [
     {
       "binding": "DB",
@@ -28,8 +28,8 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Once a day: delete expired sessions, password reset links and rate-limit rows
-  // (worker/index.ts, server/sweep.ts). The privacy page says they are gone within a day.
+  // Once a day: delete expired sessions, password reset links, rate-limit rows and lost AI draft
+  // reservations (worker/index.ts, server/sweep.ts). The privacy page says they are gone within a day.
   "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
     // PLACEHOLDERS, to be filled in by the owner before students are invited: who is responsible
@@ -41,6 +41,16 @@
     // With the email binding below, also set:
     // "APP_URL": "https://<the site's address>",      used in the links inside emails
     // "MAIL_FROM": "no-reply@<your sending domain>"   the sender of password reset emails
+    //
+    // AI drafts and the paid plan (README: "AI drafts and the paid plan"). Both stay off until set.
+    // The three secrets are not written here: `npx wrangler secret put FAL_KEY` (fal.ai),
+    // `npx wrangler secret put PADDLE_API_KEY` and `npx wrangler secret put PADDLE_WEBHOOK_SECRET`.
+    // "AI_MODEL": "google/gemini-2.5-flash",          the model fal.ai runs for a draft; change it to change the model
+    // "PADDLE_PRICE_ID": "pri_...",                   the recurring monthly price of the plan
+    // "PADDLE_CLIENT_TOKEN": "test_...",              Paddle's client-side token (public by design); live_... when live
+    // "PADDLE_ENVIRONMENT": "sandbox",                "sandbox" for test payments, anything else is live
+    // "PLAN_PRICE_LABEL": "€5 a month",               what the plan page says next to Subscribe; keep it equal to the price in Paddle
+    // and "APP_URL" as above: the address of the payment page, https://<the site>/checkout, is made from it
   },
   // Password reset emails (Cloudflare Email Service). Commented out because it needs a domain
   // that is set up for Email Sending in this Cloudflare account (and the Workers Paid plan), and

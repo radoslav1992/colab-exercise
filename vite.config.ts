@@ -48,9 +48,9 @@ function offlineRuntime(mode: string): Plugin {
 }
 
 /**
- * The site has three documents: index.html (the landing page at "/"), app.html (the app) and
- * 404.html. Every view of the app has its own address (src/router.ts), and each address is a real
- * file: app.html is written as playground.html, courses.html, course.html, ... and is itself not
+ * The site has four documents: index.html (the landing page at "/"), app.html (the app),
+ * checkout.html (the payment page, the only one that loads Paddle.js) and 404.html. Every view of
+ * the app has its own address (src/router.ts), and each address is a real file: app.html is written as playground.html, courses.html, course.html, ... and is itself not
  * kept. Cloudflare then serves /course from course.html, reload works on every view, and an
  * address that is none of them is a real 404 (wrangler.jsonc: "not_found_handling": "404-page").
  * Each lesson of the self-paced course gets a file too: /lesson/tokens is lesson/tokens.html.
@@ -123,7 +123,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { index: 'index.html', app: 'app.html', 'not-found': '404.html' },
+      input: { index: 'index.html', app: 'app.html', checkout: 'checkout.html', 'not-found': '404.html' },
       output: {
         manualChunks: {
           editor: ['@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language', '@codemirror/lang-python', '@lezer/highlight'],

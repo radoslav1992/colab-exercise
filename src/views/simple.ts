@@ -1,7 +1,8 @@
 /** The small pages: privacy, account, new password, sign-in prompt, not found. */
 import { LIMITS, type Role } from '../../shared/limits.ts'
 import { api, type User } from '../api.ts'
-import { CONTROLLER_PLACEHOLDER, PRIVACY_UPDATED, privacySections } from '../legal.ts'
+import { isOpenStatus, type PlanState } from '../../shared/plan.ts'
+import { CONTROLLER_PLACEHOLDER, PRIVACY_UPDATED, privacySections, TERMS_UPDATED, termsSections, type LegalSection } from '../legal.ts'
 import { link, navigate } from '../router.ts'
 import { accountDeleted, accountsAvailable, resetPassword, setUser, signOut, siteConfig } from '../session.ts'
 import { openAuthDialog } from '../ui/auth.ts'
@@ -60,13 +61,13 @@ export function signInView(): View {
   ])
 }
 
-export function privacyView(): View {
+/** A page of legal text: the sections of src/legal.ts, with the placeholder for a controller that is not set marked. */
+function legalPage(title: string, updated: string, sections: LegalSection[]): View {
   const config = siteConfig()
-  const sections = privacySections(config.controller, config.accounts)
   const placeholder = !config.controller.name || !config.controller.contact
   const content: Array<Node | null> = [
-    el('h1', {}, ['Privacy']),
-    el('p', { class: 'page-meta' }, [`Last changed ${PRIVACY_UPDATED}`]),
+    el('h1', {}, [title]),
+    el('p', { class: 'page-meta' }, [`Last changed ${updated}`]),
     placeholder
       ? el('p', { class: 'placeholder-warning' }, [
           'This page is not complete: the name and the contact of the data controller are not configured for this site. Where they belong, the text below says so.',
@@ -84,9 +85,19 @@ export function privacyView(): View {
       content.push(typeof block === 'string' ? el('p', {}, mark(block)) : el('ul', {}, block.map((item) => el('li', {}, mark(item)))))
     }
   }
-  const view = new StaticPage('Privacy', content)
+  const view = new StaticPage(title, content)
   view.root.classList.add('prose')
   return view
+}
+
+export function privacyView(): View {
+  const config = siteConfig()
+  return legalPage('Privacy', PRIVACY_UPDATED, privacySections(config.controller, config.accounts, { ai: config.ai, billing: config.billing !== null }))
+}
+
+export function termsView(): View {
+  const config = siteConfig()
+  return legalPage('Terms and refunds', TERMS_UPDATED, termsSections(config.controller, { ai: config.ai, billing: config.billing !== null }, config.billing?.priceLabel ?? ''))
 }
 
 /** Choose a new password with the token from a reset link (/reset#token=...). */
@@ -126,6 +137,12 @@ export function resetView(): View {
   ])
 }
 
+/** One sentence about where the account stands, for the account page. */
+function planSummary(plan: PlanState): string {
+  if (plan.plan === 'paid') return `You have the plan: ${plan.used} of ${plan.limit} AI drafts used in this billing period.`
+  return `You do not have the plan. You have used ${plan.used} of the ${plan.limit} free AI drafts.`
+}
+
 export class AccountView extends Page {
   constructor(private user: User) {
     super()
@@ -136,6 +153,9 @@ export class AccountView extends Page {
   protected async load(): Promise<Array<Node | null>> {
     const { teaching, enrolled } = await api.courses()
     const user = this.user
+    // The plan only matters where the site offers AI drafts or a subscription. If it cannot be read, the page simply leaves it out.
+    const offer = siteConfig()
+    const plan = offer.ai || offer.billing ? await api.billing().catch(() => null) : null
 
     // Name and role
     const name = field('Name', el('input', { type: 'text', autocomplete: 'name', maxLength: LIMITS.name, value: user.name }), 'Your teacher and your students see this name.')
@@ -200,6 +220,7 @@ export class AccountView extends Page {
       enrolled.length > 0
         ? `Your membership in ${enrolled.length} course${enrolled.length === 1 ? '' : 's'} (${enrolled.map((c) => c.name).join(', ')}), with your notebooks, your submissions and your grades there.`
         : 'No course work: you are not a student in any course.',
+      ...(plan && isOpenStatus(plan.status) ? ['Your subscription: it is cancelled at once, and the days that are left of the period you paid for are not refunded.'] : []),
       'The copies of your course notebooks in this browser.',
     ]
     const list = () => el('ul', {}, doomed.map((item) => el('li', {}, [item])))
@@ -227,6 +248,13 @@ export class AccountView extends Page {
       el('p', { class: 'page-meta' }, [`${user.email} · signed up ${formatDate(user.createdAt)}`]),
       el('section', { class: 'page-section' }, [el('h2', {}, ['Name']), profileForm]),
       el('section', { class: 'page-section' }, [el('h2', {}, ['Password']), passwordForm]),
+      plan
+        ? el('section', { class: 'page-section' }, [
+            el('h2', {}, ['Plan']),
+            el('p', {}, [planSummary(plan)]),
+            el('p', { class: 'form-buttons' }, [link({ view: 'plan' }, 'Plan and AI drafts', 'button')]),
+          ])
+        : null,
       el('section', { class: 'page-section' }, [
         el('h2', {}, ['Sign out']),
         el('p', {}, ['Signing out also removes the copies of your course notebooks from this browser. They stay on the server.']),

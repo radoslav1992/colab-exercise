@@ -26,6 +26,8 @@ const TYPES: Record<string, string> = {
 export interface HeaderRule {
   pattern: RegExp
   headers: Array<[string, string]>
+  /** Headers a rule takes away again, which an earlier rule that matches the same address has set: "! Name". */
+  unset: string[]
 }
 
 /** Parse a Cloudflare `_headers` file. */
@@ -36,14 +38,48 @@ export function parseHeaders(text: string): HeaderRule[] {
     if (!raw.trim() || raw.trim().startsWith('#')) continue
     if (!/^\s/.test(raw)) {
       const pattern = new RegExp('^' + raw.trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$')
-      current = { pattern, headers: [] }
+      current = { pattern, headers: [], unset: [] }
       rules.push(current)
     } else if (current) {
+      const line = raw.trim()
+      if (line.startsWith('!')) {
+        current.unset.push(line.slice(1).trim())
+        continue
+      }
       const i = raw.indexOf(':')
       current.headers.push([raw.slice(0, i).trim(), raw.slice(i + 1).trim()])
     }
   }
   return rules
+}
+
+/**
+ * The headers for an address, the way Cloudflare combines the rules that match it: in the order of
+ * the file, and a rule first takes away what it detaches ("! Name"), then adds its own headers. A
+ * header that an earlier rule has set is not replaced but added to, with ", " between the values:
+ * two Content-Security-Policy headers would both have to allow a script. A page that needs a
+ * different policy from the rest of the site therefore detaches the general one first.
+ */
+export function headersFor(rules: HeaderRule[], pathname: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  const names = new Map<string, string>()
+  for (const rule of rules) {
+    if (!rule.pattern.test(pathname)) continue
+    for (const name of rule.unset) {
+      const set = names.get(name.toLowerCase())
+      if (set !== undefined) delete headers[set]
+      names.delete(name.toLowerCase())
+    }
+    for (const [name, value] of rule.headers) {
+      const set = names.get(name.toLowerCase())
+      if (set !== undefined) headers[set] = `${headers[set]}, ${value}`
+      else {
+        headers[name] = value
+        names.set(name.toLowerCase(), name)
+      }
+    }
+  }
+  return headers
 }
 
 export interface StaticOptions {
@@ -81,8 +117,7 @@ export function createStatic(options: StaticOptions): (pathname: string) => Stat
   }
 
   return (pathname) => {
-    const headers: Record<string, string> = {}
-    for (const rule of rules) if (rule.pattern.test(pathname)) for (const [name, value] of rule.headers) headers[name] = value
+    const headers = headersFor(rules, pathname)
     let path: string
     try {
       path = decodeURIComponent(pathname)

@@ -8,6 +8,12 @@
 #   connect-src  any https address: Python packages, model files (huggingface.co and its storage
 #                hosts) and whatever a student's own code fetches.
 # Cross-origin isolation (COOP/COEP) is deliberately not set; see the README.
+#
+# The payment page, /checkout, is the one exception: it loads Paddle.js and shows Paddle's payment
+# window. When several rules match an address Cloudflare adds the values of a header up (two
+# Content-Security-Policy headers would both have to allow a script), so the rule for /checkout
+# first detaches the general policy ("! Name") and then sets its own. Only Paddle's own addresses
+# are let in, and only on this page: the rest of the site still loads nothing from Paddle.
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: data: blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
@@ -15,5 +21,10 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=(), usb=()
+/checkout
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://*.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com; img-src 'self' data: https:; font-src 'self' data: https://*.paddle.com; connect-src 'self' https:; frame-src https://*.paddle.com; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Permissions-Policy: microphone=(), camera=(), geolocation=(), payment=(self "https://*.paddle.com"), usb=()
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

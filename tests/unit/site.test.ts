@@ -34,7 +34,9 @@ describe('addresses of the views', () => {
     { view: 'starter', id: ID },
     { view: 'submission', assignment: ID, student: OTHER },
     { view: 'account' },
+    { view: 'plan' },
     { view: 'privacy' },
+    { view: 'terms' },
     { view: 'reset' },
   ]
 
@@ -238,7 +240,7 @@ describe('the Worker', () => {
   it('without a database answers 503 as JSON, except to the question what the deployment offers', async () => {
     const config = await call('/api/config', undefined, { CONTROLLER_NAME: ' Example University ', CONTROLLER_CONTACT: '' })
     expect(config.status).toBe(200)
-    expect(await config.json()).toEqual({ accounts: false, passwordReset: false, controller: { name: 'Example University', contact: '' } })
+    expect(await config.json()).toEqual({ accounts: false, ai: false, billing: null, passwordReset: false, controller: { name: 'Example University', contact: '' } })
     for (const [path, init] of [
       ['/api/auth/session', undefined],
       ['/api/courses', undefined],
@@ -274,7 +276,7 @@ describe('the Worker', () => {
     }
     await worker.scheduled({}, { ASSETS: assets, DB: db }, { waitUntil: (p: Promise<unknown>) => void waiting.push(p) })
     await Promise.all(waiting)
-    expect(statements.map((sql) => /DELETE FROM (\w+)/.exec(sql)?.[1])).toEqual(['sessions', 'password_resets', 'rate_limits'])
+    expect(statements.map((sql) => /DELETE FROM (\w+)/.exec(sql)?.[1])).toEqual(['sessions', 'password_resets', 'rate_limits', 'ai_drafts'])
   })
 })
 

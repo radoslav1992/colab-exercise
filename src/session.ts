@@ -7,7 +7,7 @@ import type { Role } from '../shared/limits.ts'
 import { forgetLessonsOf, sendWaitingLessons } from './learn/local.ts'
 import { deleteRemoteCopiesOf } from './storage.ts'
 
-const NO_ACCOUNTS: SiteConfig = { accounts: false, passwordReset: false, controller: { name: '', contact: '' } }
+const NO_ACCOUNTS: SiteConfig = { accounts: false, passwordReset: false, controller: { name: '', contact: '' }, ai: false, billing: null }
 
 let config: SiteConfig = NO_ACCOUNTS
 let user: User | null = null
@@ -46,6 +46,12 @@ function isConfig(value: unknown): value is SiteConfig {
   return typeof c === 'object' && c !== null && typeof c.accounts === 'boolean' && typeof c.controller === 'object' && c.controller !== null
 }
 
+function billingOf(value: unknown): SiteConfig['billing'] {
+  const b = value as Partial<NonNullable<SiteConfig['billing']>> | null
+  if (typeof b !== 'object' || b === null || typeof b.clientToken !== 'string' || b.clientToken === '') return null
+  return { clientToken: b.clientToken, sandbox: b.sandbox === true, priceLabel: typeof b.priceLabel === 'string' ? b.priceLabel.slice(0, 80) : '' }
+}
+
 /**
  * Ask the server what it offers and who is signed in. Never throws: a site without an API (a
  * preview without a database, a static dev server) simply has no accounts.
@@ -54,7 +60,13 @@ export async function loadSession(): Promise<void> {
   try {
     const answer = await api.config()
     config = isConfig(answer)
-      ? { accounts: answer.accounts, passwordReset: answer.passwordReset === true, controller: { name: String(answer.controller.name ?? ''), contact: String(answer.controller.contact ?? '') } }
+      ? {
+          accounts: answer.accounts,
+          passwordReset: answer.passwordReset === true,
+          controller: { name: String(answer.controller.name ?? ''), contact: String(answer.controller.contact ?? '') },
+          ai: answer.accounts && answer.ai === true,
+          billing: answer.accounts ? billingOf(answer.billing) : null,
+        }
       : NO_ACCOUNTS
   } catch {
     config = NO_ACCOUNTS

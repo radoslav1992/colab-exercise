@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- The payment page. A document of its own: it is the only page that loads Paddle.js, and so the only one whose Content-Security-Policy lets Paddle in (public/_headers). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/landing.css" />
+    <title>Payment · Notebook Lab</title>
+    <script src="/theme.js"></script>
+  </head>
+  <body>
+    <main class="checkout-page" id="main">
+      <h1 id="checkout-title">Opening the payment window…</h1>
+      <p id="checkout-status" role="status">One moment.</p>
+      <noscript><p>The payment window needs JavaScript.</p></noscript>
+      <p class="calls">
+        <a class="button" href="/plan">Back to the plan</a>
+      </p>
+    </main>
+    <script type="module" src="/src/checkout.ts"></script>
+  </body>
+</html>

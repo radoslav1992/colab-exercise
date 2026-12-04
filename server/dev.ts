@@ -7,7 +7,12 @@
  *
  * The database is a SQLite file (DATABASE_PATH, default ./.data/notebook-lab.db) with the same
  * schema as D1 (migrations/). Password reset emails are printed here instead of being sent.
+ *
+ * AI drafts and the paid plan use the same settings as the Worker (FAL_KEY, AI_MODEL, PADDLE_*, see
+ * README). AI_PROVIDER=fake gives drafts of a fixed notebook, without asking any model.
  */
+import { fakeWriter } from './ai.ts'
+import { aiFromEnv, paddleFromEnv } from './settings.ts'
 import { startServer } from './server.ts'
 
 const env = process.env
@@ -19,6 +24,8 @@ const server = await startServer({
   appUrl: env.APP_URL,
   controllerName: env.CONTROLLER_NAME,
   controllerContact: env.CONTROLLER_CONTACT,
+  ai: env.AI_PROVIDER === 'fake' ? fakeWriter() : aiFromEnv(env),
+  paddle: paddleFromEnv(env),
   sendEmail: env.NO_EMAIL ? undefined : async (m) => console.log(`\n[email to ${m.to}] ${m.subject}\n\n${m.text}\n`),
 })
 console.log(`Notebook Lab ${withSite ? 'site and API' : 'API'} on ${server.url} (database: ${env.DATABASE_PATH ?? './.data/notebook-lab.db'})`)
