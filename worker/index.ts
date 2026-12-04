@@ -3,6 +3,7 @@
  * only /api/* here); /api/* runs the same API as the Node server, backed by D1.
  */
 import { createApi, type Api, type OutgoingEmail, type PublicConfig } from '../server/app.ts'
+import { aiFromEnv, paddleFromEnv, type PlanSettings } from '../server/settings.ts'
 import type { SqlDb } from '../server/sql.ts'
 import { sweepExpired } from '../server/sweep.ts'
 
@@ -19,7 +20,7 @@ interface ExecutionContextLike {
   waitUntil(promise: Promise<unknown>): void
 }
 
-export interface Env {
+export interface Env extends PlanSettings {
   /** The D1 database. Absent on pull-request previews: the site is then the playground only. */
   DB?: SqlDb
   ASSETS: AssetsBinding
@@ -60,6 +61,8 @@ function apiFor(env: Env, db: SqlDb, secure: boolean): Api {
         appUrl: env.APP_URL,
         controllerName: env.CONTROLLER_NAME,
         controllerContact: env.CONTROLLER_CONTACT,
+        ai: aiFromEnv(env),
+        paddle: paddleFromEnv(env),
       }),
     }
     apis.set(secure, entry)
@@ -80,6 +83,8 @@ export default {
             accounts: false,
             passwordReset: false,
             controller: { name: env.CONTROLLER_NAME?.trim() ?? '', contact: env.CONTROLLER_CONTACT?.trim() ?? '' },
+            ai: false,
+            billing: null,
           }
           return Response.json(config, { headers: JSON_HEADERS })
         }

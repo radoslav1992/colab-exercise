@@ -146,6 +146,8 @@ describe('every answer', () => {
       accounts: true,
       passwordReset: true,
       controller: { name: 'Test University', contact: 'privacy@lab.test' },
+      ai: false,
+      billing: null,
     })
     expect((await world({ email: false }).browser().call('GET', '/config')).body.passwordReset).toBe(false)
   })

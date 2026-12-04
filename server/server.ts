@@ -7,8 +7,10 @@ import type { IncomingMessage } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import { serve, type ServerType } from '@hono/node-server'
 import type { Context } from 'hono'
+import type { NotebookWriter } from './ai.ts'
 import { createApi, type ApiOptions, type OutgoingEmail } from './app.ts'
 import { asSqlDb, openDb } from './db.ts'
+import type { PaddleClient } from './paddle.ts'
 import { createStatic, type StaticOptions } from './static.ts'
 import { sweepExpired } from './sweep.ts'
 
@@ -24,6 +26,9 @@ export interface ServerConfig {
   controllerContact?: string
   /** What to do with emails. Without it, "forgot password" is off, as on Cloudflare without the EMAIL binding. */
   sendEmail?: (message: OutgoingEmail) => Promise<void>
+  /** Writes the AI drafts, and sells the plan. Without them these are off, as on Cloudflare without the settings. */
+  ai?: NotebookWriter
+  paddle?: PaddleClient
   now?: () => number
   /** Listen on this address only (default: 127.0.0.1). */
   hostname?: string
@@ -45,6 +50,8 @@ export function createHandler(config: Omit<ServerConfig, 'port' | 'databasePath'
     controllerName: config.controllerName,
     controllerContact: config.controllerContact,
     sendEmail: config.sendEmail,
+    ai: config.ai,
+    paddle: config.paddle,
     now: config.now,
     ...apiOptions,
   })

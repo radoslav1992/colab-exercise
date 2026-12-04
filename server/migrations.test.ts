@@ -49,7 +49,7 @@ const totals = (db: DatabaseSync) =>
 
 describe('migrations', () => {
   it('are numbered files in order, as wrangler expects', () => {
-    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql'])
+    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_plans.sql'])
   })
 
   it('use only statements that are valid on their own and can run more than once', () => {
@@ -68,8 +68,9 @@ describe('migrations', () => {
     for (let round = 0; round < 2; round++) {
       for (const m of files) for (const stmt of statements(m.sql)) db.exec(`${stmt};`)
     }
-    expect(names(db, 'table')).toEqual(['assignments', 'courses', 'enrollments', 'lesson_progress', 'password_resets', 'rate_limits', 'sessions', 'submissions', 'users', 'work'])
+    expect(names(db, 'table')).toEqual(['ai_drafts', 'assignments', 'courses', 'enrollments', 'lesson_progress', 'password_resets', 'rate_limits', 'sessions', 'submissions', 'subscriptions', 'users', 'work'])
     expect(names(db, 'index')).toEqual([
+      'ai_drafts_by_user',
       'assignments_by_course',
       'courses_by_owner',
       'enrollments_by_user',
@@ -87,9 +88,9 @@ describe('migrations', () => {
 
   it('are recorded the way `wrangler d1 migrations apply` records them', () => {
     const db = new DatabaseSync(':memory:')
-    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql'])
+    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_plans.sql'])
     expect(migrate(db).applied).toEqual([])
-    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql'])
+    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_plans.sql'])
   })
 
   it('keep the notebook last in its table, so that lists do not read it', () => {
@@ -124,6 +125,28 @@ describe('migrations', () => {
     expect(totals(db)).toEqual({ users: 3, sessions: 3, password_resets: 0, courses: 2, enrollments: 1, assignments: 3, work: 1, submissions: 1 })
     expect(db.prepare('SELECT assignment_id, user_id FROM submissions').all()).toEqual([{ assignment_id: 'a1', user_id: 's2' }])
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  })
+
+  it('deleting an account removes its plan and its AI drafts, and nothing of anyone else', () => {
+    const db = populated()
+    for (const user of ['s1', 's2']) {
+      db.exec(`INSERT INTO subscriptions (user_id, customer_id, subscription_id, status, event_at, updated_at) VALUES ('${user}', 'ctm_${user}', 'sub_${user}', 'active', 1, 1)`)
+      db.exec(`INSERT INTO ai_drafts (id, user_id, plan, state, created_at) VALUES ('d_${user}', '${user}', 'paid', 'done', 1)`)
+    }
+    db.exec("DELETE FROM users WHERE id = 's1'")
+    expect(db.prepare('SELECT user_id FROM subscriptions').all()).toEqual([{ user_id: 's2' }])
+    expect(db.prepare('SELECT user_id FROM ai_drafts').all()).toEqual([{ user_id: 's2' }])
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  })
+
+  it('give each subscription to one account only, and know only the states of a draft', () => {
+    const db = populated()
+    db.exec("INSERT INTO subscriptions (user_id, customer_id, subscription_id, status, event_at, updated_at) VALUES ('s1', 'ctm_1', 'sub_1', 'active', 1, 1)")
+    const fails = (sql: string) => expect(() => db.exec(sql), sql).toThrow(/constraint/i)
+    fails("INSERT INTO subscriptions (user_id, customer_id, subscription_id, status, event_at, updated_at) VALUES ('s2', 'ctm_2', 'sub_1', 'active', 1, 1)")
+    fails("INSERT INTO subscriptions (user_id, customer_id, subscription_id, status, event_at, updated_at) VALUES ('nobody', 'ctm_3', 'sub_3', 'active', 1, 1)")
+    fails("INSERT INTO ai_drafts (id, user_id, plan, state, created_at) VALUES ('d1', 's1', 'gold', 'done', 1)")
+    fails("INSERT INTO ai_drafts (id, user_id, plan, state, created_at) VALUES ('d1', 's1', 'free', 'maybe', 1)")
   })
 
   it('deleting a teacher account removes their courses with assignments, enrollments, work and submissions', () => {

@@ -23,7 +23,11 @@ import {
   type Role,
   type StudentStatus,
 } from '../shared/limits.ts'
+import { DRAFT_LIMITS, LEVELS, PLAN, type DraftRequest, type Level } from '../shared/plan.ts'
 import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
+import { AiUnavailable, AiUnusable, notebookFromDraft, type NotebookWriter } from './ai.ts'
+import { Plans } from './billing.ts'
+import { PaddleError, readSubscriptionNotice, verifySignature, type PaddleClient } from './paddle.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { ASSIGNMENT_COLUMNS, type AssignmentRow, type CourseRow, type SqlDb, type UserRow } from './sql.ts'
@@ -64,6 +68,10 @@ export interface ApiOptions {
   /** Who is responsible for the data, for the privacy page and for "forgot password" without email. Never invented. */
   controllerName?: string
   controllerContact?: string
+  /** Writes the AI drafts of assignment notebooks (server/ai.ts). Without it the drafts are off. */
+  ai?: NotebookWriter
+  /** Sells the plan and reports who has it (server/paddle.ts). Without it nobody can subscribe. */
+  paddle?: PaddleClient
 }
 
 export interface PublicUser {
@@ -79,6 +87,10 @@ export interface PublicConfig {
   accounts: boolean
   passwordReset: boolean
   controller: { name: string; contact: string }
+  /** AI drafts of assignment notebooks are set up. */
+  ai: boolean
+  /** Payments are set up: what the checkout page needs, which is public by design. Null if not. */
+  billing: { clientToken: string; sandbox: boolean; priceLabel: string } | null
 }
 
 type Env = { Variables: { user: UserRow | null; tokenHash: string | null } }
@@ -253,7 +265,10 @@ export function createApi(opts: ApiOptions) {
     accounts: true,
     passwordReset: Boolean(opts.sendEmail),
     controller: { name: opts.controllerName?.trim() ?? '', contact: opts.controllerContact?.trim() ?? '' },
+    ai: Boolean(opts.ai),
+    billing: opts.paddle ? { clientToken: opts.paddle.settings.clientToken, sandbox: opts.paddle.settings.sandbox, priceLabel: opts.paddle.settings.priceLabel } : null,
   }
+  const plans = new Plans(db, now)
 
   const sql = {
     userByEmail: (email: string) => db.prepare('SELECT * FROM users WHERE email = ?').bind(email).first<UserRow>(),
@@ -301,7 +316,7 @@ export function createApi(opts: ApiOptions) {
     return secret
   }
 
-  const fail = (c: Context, status: 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 503, error: string, extra: Record<string, unknown> = {}) =>
+  const fail = (c: Context, status: 400 | 401 | 402 | 403 | 404 | 409 | 413 | 415 | 429 | 502 | 503, error: string, extra: Record<string, unknown> = {}) =>
     c.json({ error, ...extra }, status)
   const signIn = (c: Context) => fail(c, 401, 'Please sign in.')
   const notFound = (c: Context, what = 'That') => fail(c, 404, `${what} was not found, or you do not have access to it.`)
@@ -659,9 +674,136 @@ export function createApi(opts: ApiOptions) {
     if (!(await limiter.hit(`delete:${user.id}`, 10, 15 * MINUTE_MS))) return tooMany(c)
     const body = await readJson(c)
     if (!(await verifyPassword(str(body?.password, LIMITS.passwordMax) ?? '', user.password_hash))) return fail(c, 403, 'That password is not right.')
+    // A plan that is still running is cancelled with the payment service first: otherwise it would go on charging an account that no longer exists.
+    const sub = await plans.subscription(user.id)
+    if (Plans.open(sub)) {
+      if (!opts.paddle) return fail(c, 503, 'Your plan is still running and cannot be cancelled from here right now, so the account was not deleted. Please write to the contact on the privacy page.')
+      try {
+        await opts.paddle.cancelNow(sub!.subscription_id)
+      } catch (err) {
+        if (err instanceof PaddleError) return fail(c, 503, `Your plan could not be cancelled just now, so the account was not deleted. ${err.message}`)
+        throw err
+      }
+    }
     await db.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run()
     deleteCookie(c, SESSION_COOKIE, { path: '/api', secure: opts.secureCookies })
     return c.json({ ok: true })
+  })
+
+  // --- The plan and the AI drafts -----------------------------------------------------------------
+
+  const features = () => ({ billing: Boolean(opts.paddle), ai: Boolean(opts.ai), priceLabel: opts.paddle?.settings.priceLabel ?? '' })
+  const site = (c: Context) => (opts.appUrl?.trim() ? opts.appUrl.trim().replace(/\/+$/, '') : new URL(c.req.url).origin)
+  // Notices from Paddle are small.
+  const noticeBody = bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, 'That request is too large.') })
+
+  app.get('/billing', async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    return c.json(await plans.state(user.id, features()))
+  })
+
+  // Starts a purchase: the answer is the address of Paddle's checkout, which opens on this site's own checkout page.
+  app.post('/billing/checkout', smallBody, async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    if (!opts.paddle) return fail(c, 503, 'Payments are not set up on this site yet.')
+    if (!(await limiter.hit(`checkout:${user.id}`, 10, 60 * MINUTE_MS))) return tooMany(c)
+    if (Plans.open(await plans.subscription(user.id))) return fail(c, 409, 'You already have the plan. Use "Manage subscription" to change it.')
+    try {
+      return c.json({ url: await opts.paddle.createCheckout(user.id, `${site(c)}/checkout`) })
+    } catch (err) {
+      if (err instanceof PaddleError) return fail(c, 503, err.message)
+      throw err
+    }
+  })
+
+  // Paddle's customer portal: change the card, see invoices, cancel.
+  app.post('/billing/portal', smallBody, async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    if (!opts.paddle) return fail(c, 503, 'Payments are not set up on this site yet.')
+    const sub = await plans.subscription(user.id)
+    if (!sub) return fail(c, 404, 'You have no subscription.')
+    try {
+      return c.json(await opts.paddle.portal(sub.customer_id, sub.subscription_id))
+    } catch (err) {
+      if (err instanceof PaddleError) return fail(c, 503, err.message)
+      throw err
+    }
+  })
+
+  // Paddle tells the site who has the plan. Only a notice with Paddle's signature counts; it is
+  // answered 200 when it is understood or does not matter, and 500 only if it could not be stored,
+  // so that Paddle sends it again.
+  app.post('/paddle/webhook', noticeBody, async (c) => {
+    if (!opts.paddle) return fail(c, 503, 'Payments are not set up on this site yet.')
+    const raw = await c.req.text()
+    if (!(await verifySignature(raw, c.req.header('paddle-signature'), opts.paddle.settings.webhookSecret, now()))) return fail(c, 403, 'The signature is not valid.')
+    let body: unknown = null
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      // Not JSON: nothing to apply.
+    }
+    const notice = readSubscriptionNotice(body)
+    if (!notice) return c.json({ ok: true, result: 'ignored' })
+    return c.json({ ok: true, result: await plans.apply(notice) })
+  })
+
+  /** What the teacher asked for, or the sentence that says what is wrong. */
+  const draftRequest = (body: Record<string, unknown> | null): DraftRequest | string => {
+    const topic = prose(body?.topic, DRAFT_LIMITS.topic)
+    if (!topic || topic.length < DRAFT_LIMITS.topicMin) return `Say what the notebook is about, in at least ${DRAFT_LIMITS.topicMin} and at most ${DRAFT_LIMITS.topic} characters.`
+    const level = body?.level === undefined ? 'beginner' : body.level
+    if (typeof level !== 'string' || !LEVELS.includes(level as Level)) return 'Choose the level of your students.'
+    const exercises = body?.exercises === undefined ? DRAFT_LIMITS.defaultExercises : body.exercises
+    if (typeof exercises !== 'number' || !Number.isInteger(exercises) || exercises < DRAFT_LIMITS.minExercises || exercises > DRAFT_LIMITS.maxExercises) {
+      return `Choose from ${DRAFT_LIMITS.minExercises} to ${DRAFT_LIMITS.maxExercises} exercises.`
+    }
+    const notes = body?.notes === undefined ? '' : prose(body.notes, DRAFT_LIMITS.notes)
+    if (notes === null) return `The other wishes can be at most ${DRAFT_LIMITS.notes} characters.`
+    return { topic, level: level as Level, exercises, notes }
+  }
+
+  // An AI draft of the starter notebook, for the teacher of the assignment's course. The notebook
+  // is not saved here: the page puts it into the starter editor, where the teacher reads it and the
+  // usual save (with its version check) stores it. The prompt and the answer are not kept.
+  app.post('/assignments/:id/draft', smallBody, async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const access = await assignmentFor(user, c.req.param('id'))
+    if (!access) return notFound(c, 'That assignment')
+    if (!access.teacher) return fail(c, 403, 'Only the teacher of this course can draft the starter notebook.')
+    if (!opts.ai) return fail(c, 503, 'AI drafts are not set up on this site yet.')
+    const request = draftRequest(await readJson(c))
+    if (typeof request === 'string') return fail(c, 400, request)
+    if (!(await limiter.hit(`draft:${user.id}`, 8, 10 * MINUTE_MS))) return tooMany(c)
+    const reservation = await plans.reserve(user.id)
+    if (!reservation.ok) {
+      return fail(
+        c,
+        402,
+        reservation.plan === 'free'
+          ? `You have used your ${PLAN.freeDrafts} free AI drafts. Subscribe to keep drafting with the AI.`
+          : `You have used your ${PLAN.periodDrafts} AI drafts of this billing period. The allowance starts again when the period renews.`,
+        { plan: reservation.plan },
+      )
+    }
+    const started = now()
+    try {
+      const { draft, usage } = await opts.ai.write(request, c.req.raw.signal)
+      const built = notebookFromDraft(draft)
+      await plans.finish(reservation.id)
+      // Counts and times only: never what the teacher wrote or what the AI answered.
+      console.log('AI draft', { plan: reservation.plan, model: usage.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, ms: now() - started })
+      return c.json({ ...built, state: await plans.state(user.id, features()) })
+    } catch (err) {
+      await plans.release(reservation.id)
+      if (err instanceof AiUnavailable) return fail(c, 503, err.message)
+      if (err instanceof AiUnusable) return fail(c, 502, `The AI did not write a notebook that can be used (${err.message.replace(/\.$/, '')}). This did not use up a draft. Please try again, or say it a little differently.`)
+      throw err
+    }
   })
 
   // --- Courses --------------------------------------------------------------------------------------
