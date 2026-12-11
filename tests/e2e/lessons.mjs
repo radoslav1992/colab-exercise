@@ -355,7 +355,7 @@ export function register(suite, env) {
     await page2.goto(`${base}/learn`)
     assertEqual(await mapState(page2), { count: done(0), states: [] }, 'a new browser starts empty')
     await signInFromHeader(page2, lea)
-    await page2.waitForFunction(() => document.querySelector('.lesson-card')?.dataset.state === 'started')
+    await page2.waitForFunction(() => document.querySelector('.lesson-card[data-state=started]') !== null)
     assertEqual(await mapState(page2), { count: done(0), states: ['Text becomes tokens: 1 of 5 steps'] }, 'the progress came with the account')
     await page2.locator('.lesson-card').getByRole('link', { name: 'Text becomes tokens' }).click()
     await current(page2).locator('.cm-content').waitFor()

@@ -329,7 +329,7 @@ export function register(suite, env) {
     await page.goto(`${base}/`)
     await settled(page)
     const seen = []
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 60 + LESSONS.length; i++) {
       await page.keyboard.press('Tab')
       const stop = await page.evaluate(() => {
         const node = document.activeElement
