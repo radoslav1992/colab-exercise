@@ -22,6 +22,7 @@ import { NotebookView, type View } from './views/notebook.ts'
 import { errorContent, Page } from './views/page.ts'
 import { ReviewView } from './views/review.ts'
 import { AccountView, loadingView, notFoundView, privacyView, resetView, signInView } from './views/simple.ts'
+import { AssistantView } from './views/assistant.ts'
 import { StarterView } from './views/starter.ts'
 import { WorkView } from './views/work.ts'
 
@@ -116,6 +117,8 @@ export class App {
     // The lessons and the playground need no account; a teacher's and a student's courses do.
     this.nav.replaceChildren(item({ view: 'learn' }, 'Learn', current === 'learn' || current === 'lesson'))
     if (user) this.nav.append(item({ view: 'courses' }, 'My courses', ['courses', 'course', 'assignment', 'starter', 'submission'].includes(current)))
+    // The assistant builds notebooks and assignments, which is a teacher's work. Anybody who is signed in can open its address.
+    if (user && (user.role === 'teacher' || current === 'assistant')) this.nav.append(item({ view: 'assistant' }, 'Assistant', current === 'assistant'))
     this.nav.append(item({ view: 'playground' }, 'Playground', current === 'playground'))
     this.tools.replaceChildren()
     if (user) {
@@ -170,7 +173,7 @@ export class App {
         break
       case 'lesson':
         key = `lesson:${route.slug}`
-        make = async () => new (await learnPages()).LessonView(route.slug)
+        make = async () => (await learnPages()).LessonView.open(route.slug)
         break
       case 'courses':
         ;[key, make] = needsAccount('courses', (u) => new CoursesView(u))
@@ -206,6 +209,18 @@ export class App {
         break
       case 'submission':
         ;[key, make] = needsAccount(`submission:${route.assignment}:${route.student}`, async () => new ReviewView(await api.submission(route.assignment, route.student)))
+        break
+      case 'assistant':
+        ;[key, make] = needsAccount('assistant', async (u) => {
+          const view = new AssistantView(u)
+          try {
+            await view.start()
+          } catch (err) {
+            view.destroy()
+            throw err
+          }
+          return view
+        })
         break
       case 'account':
         ;[key, make] = needsAccount('account', (u) => new AccountView(u))

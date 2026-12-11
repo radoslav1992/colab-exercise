@@ -7,8 +7,12 @@
  *
  * The database is a SQLite file (DATABASE_PATH, default ./.data/notebook-lab.db) with the same
  * schema as D1 (migrations/). Password reset emails are printed here instead of being sent.
+ *
+ * With ANTHROPIC_API_KEY in the environment the lessons offer "Ask the tutor"; with ASSISTANT=on
+ * as well, /assistant works too (server/tutorModel.ts lists the other variables).
  */
 import { startServer } from './server.ts'
+import { assistantFromSettings, tutorFromSettings } from './tutorModel.ts'
 
 const env = process.env
 const withSite = process.argv.includes('--site')
@@ -19,6 +23,8 @@ const server = await startServer({
   appUrl: env.APP_URL,
   controllerName: env.CONTROLLER_NAME,
   controllerContact: env.CONTROLLER_CONTACT,
+  tutor: tutorFromSettings(env),
+  assistant: assistantFromSettings(env),
   sendEmail: env.NO_EMAIL ? undefined : async (m) => console.log(`\n[email to ${m.to}] ${m.subject}\n\n${m.text}\n`),
 })
 console.log(`Notebook Lab ${withSite ? 'site and API' : 'API'} on ${server.url} (database: ${env.DATABASE_PATH ?? './.data/notebook-lab.db'})`)

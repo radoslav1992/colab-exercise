@@ -12,14 +12,14 @@
     <title>Notebook Lab: learn how AI works by building it, in your browser</title>
     <meta
       name="description"
-      content="Short interactive lessons in real Python: tokens, the softmax, sampling, embeddings and attention, each step checked as you go. Free, in your browser, nothing to install. Teachers can set notebooks as assignments."
+      content="Short interactive lessons in real Python, from your first line of code to neural networks, transformers and AI agents, each step checked as you go. Free, in your browser. Teachers set notebooks as assignments."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Notebook Lab" />
     <meta property="og:title" content="Notebook Lab: learn how AI works by building it, in your browser" />
     <meta
       property="og:description"
-      content="Short interactive lessons in real Python: tokens, the softmax, sampling, embeddings and attention, each step checked as you go. Free, in your browser, nothing to install. Teachers can set notebooks as assignments."
+      content="Short interactive lessons in real Python, from your first line of code to neural networks, transformers and AI agents, each step checked as you go. Free, in your browser. Teachers set notebooks as assignments."
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -54,17 +54,17 @@
           <div class="hero-copy">
             <h1>Learn how AI works by building it, <span class="marked">in your browser<!-- doodle:swash draw --></span>.</h1>
             <p class="lede">
-              Short lessons in real Python. You write the tokenizer, the softmax, the sampling and the attention yourself, a few lines at a time, and every
-              step is checked as you go.
+              Short lessons in real Python, from your very first line of code to neural networks, transformers and AI agents. You write each part
+              yourself, a few lines at a time, and every step is checked as you go.
             </p>
             <p class="calls">
-              <a class="button primary big" href="/lesson/tokens">Start the first lesson</a>
+              <a class="button primary big" href="/lesson/first-program">Start the first lesson</a>
               <a class="button big" href="/learn">All lessons</a>
             </p>
             <p class="hero-aside">Free, and no account needed. Nothing to install.</p>
             <!-- The other half of the site. It needs accounts, so it shows only where there are some (src/landing.ts). -->
             <p class="hero-teachers" data-account="out" hidden>
-              Teaching a class? Set notebooks as assignments, and see and grade what your students hand in.
+              Teaching a class? Set notebooks as assignments, draft them with the assistant, and see and grade what your students hand in.
               <a href="/courses?auth=signup&amp;role=teacher">Create a teacher account</a>
             </p>
           </div>
@@ -110,16 +110,67 @@
           <header class="band-head">
             <h2 id="lessons-title">The lessons</h2>
             <p>
-              Ten short lessons in three tracks, for people who know a little Python. Each takes six to nine minutes: a few steps, a few lines of code per
-              step, and hints when you are stuck.
+              Eighteen tracks, from Python for complete beginners to building AI agents you can trust. Each lesson takes about ten minutes: a few steps,
+              a few lines of code per step, hints when you are stuck, and a tutor to ask if you have an account.
             </p>
           </header>
           <ul class="track-list">
             <li class="track">
+              <!-- doodle:first-code -->
+              <h3>Python from zero</h3>
+              <p>Never written a line of code? Start here: values, text, decisions, lists, loops and functions, one small step at a time.</p>
+              <ol>
+                <li><a href="/lesson/first-program">Your first lines of Python</a></li>
+                <li><a href="/lesson/text-and-strings">Text and strings</a></li>
+                <li><a href="/lesson/true-or-false">True or false</a></li>
+                <li><a href="/lesson/lists">Lists</a></li>
+                <li><a href="/lesson/loops">Loops</a></li>
+                <li><a href="/lesson/functions">Functions</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:blocks -->
+              <h3>Python building blocks</h3>
+              <p>The rest of the Python you need for data and AI: dictionaries, sets, comprehensions, text handling, errors and classes.</p>
+              <ol start="7">
+                <li><a href="/lesson/dictionaries">Dictionaries</a></li>
+                <li><a href="/lesson/tuples-and-sets">Tuples and sets</a></li>
+                <li><a href="/lesson/comprehensions">Comprehensions</a></li>
+                <li><a href="/lesson/strings-in-depth">Strings in depth</a></li>
+                <li><a href="/lesson/errors-and-debugging">Errors and debugging</a></li>
+                <li><a href="/lesson/classes">Classes</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:grid -->
+              <h3>NumPy: maths on whole arrays</h3>
+              <p>The library under every AI model in Python. Work on thousands of numbers at once instead of one at a time.</p>
+              <ol start="13">
+                <li><a href="/lesson/arrays">Your first array</a></li>
+                <li><a href="/lesson/indexing-and-slicing">Picking numbers out of an array</a></li>
+                <li><a href="/lesson/array-maths">Sums, averages and the best of each row</a></li>
+                <li><a href="/lesson/broadcasting">Broadcasting: maths between different shapes</a></li>
+                <li><a href="/lesson/matrix-multiplication">Matrix multiplication</a></li>
+                <li><a href="/lesson/random-numbers">Random numbers you can repeat</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:fit-line -->
+              <h3>Machine learning from the ground up</h3>
+              <p>What a model is, how it learns from examples, and how to tell whether it learned anything. No library does it for you.</p>
+              <ol start="19">
+                <li><a href="/lesson/what-is-a-model">What a model is</a></li>
+                <li><a href="/lesson/learning-from-examples">Learning from examples</a></li>
+                <li><a href="/lesson/fitting-a-line">Fitting a line</a></li>
+                <li><a href="/lesson/nearest-neighbours">Nearest neighbours</a></li>
+                <li><a href="/lesson/train-and-test">Training data and test data</a></li>
+              </ol>
+            </li>
+            <li class="track">
               <!-- doodle:language-model -->
               <h3>How a language model picks the next word</h3>
-              <p>Text becomes numbers, numbers become probabilities, and one word is drawn.</p>
-              <ol>
+              <p>Text becomes numbers, numbers become probabilities, and one word is drawn. You build each part yourself.</p>
+              <ol start="24">
                 <li><a href="/lesson/tokens">Text becomes tokens</a></li>
                 <li><a href="/lesson/counting-next-words">A model that counts</a></li>
                 <li><a href="/lesson/softmax">Scores to probabilities</a></li>
@@ -128,22 +179,160 @@
               </ol>
             </li>
             <li class="track">
+              <!-- doodle:pieces -->
+              <h3>Tokenizers: how text is cut into pieces</h3>
+              <p>Why models read "token" and "ization" instead of words or letters. Build byte-pair encoding, the tokenizer of GPT models.</p>
+              <ol start="29">
+                <li><a href="/lesson/characters-and-bytes">Characters and bytes</a></li>
+                <li><a href="/lesson/counting-pairs">Counting pairs</a></li>
+                <li><a href="/lesson/merging-pairs">Merging a pair</a></li>
+                <li><a href="/lesson/training-bpe">Training a tokenizer</a></li>
+                <li><a href="/lesson/bpe-encode-decode">Encoding with the learned merges</a></li>
+              </ol>
+            </li>
+            <li class="track">
               <!-- doodle:sparkle -->
               <h3>Meaning as vectors</h3>
-              <p>Words become lists of numbers, and similar meanings end up close together.</p>
-              <ol start="6">
+              <p>Words become lists of numbers, and words with similar meanings end up close together.</p>
+              <ol start="34">
                 <li><a href="/lesson/word-vectors">Words as vectors</a></li>
                 <li><a href="/lesson/nearest-words">Nearest words</a></li>
                 <li><a href="/lesson/embedding-table">From ids to vectors</a></li>
               </ol>
             </li>
             <li class="track">
+              <!-- doodle:downhill -->
+              <h3>Training: learning by small steps</h3>
+              <p>How every neural network learns: measure the error, find which way is downhill, take a small step, repeat.</p>
+              <ol start="37">
+                <li><a href="/lesson/slopes">Which way is downhill</a></li>
+                <li><a href="/lesson/downhill">Walking downhill</a></li>
+                <li><a href="/lesson/two-parameters">Two parameters, one gradient</a></li>
+                <li><a href="/lesson/mini-batches">Small batches, noisy steps</a></li>
+                <li><a href="/lesson/momentum">Momentum</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:network -->
+              <h3>A neural network from scratch</h3>
+              <p>Neurons, layers, a loss, and backpropagation written by hand. Then train the network and watch it learn.</p>
+              <ol start="42">
+                <li><a href="/lesson/one-neuron">One neuron</a></li>
+                <li><a href="/lesson/layers">Layers of neurons</a></li>
+                <li><a href="/lesson/loss-functions">How wrong is it? Loss functions</a></li>
+                <li><a href="/lesson/backpropagation">Backpropagation</a></li>
+                <li><a href="/lesson/training-loop">The training loop</a></li>
+                <li><a href="/lesson/classifying-points">Classifying points</a></li>
+              </ol>
+            </li>
+            <li class="track">
               <!-- doodle:attention -->
               <h3>Attention</h3>
               <p>The step at the heart of the transformer: every word decides how much to look at every other word.</p>
-              <ol start="9">
+              <ol start="48">
                 <li><a href="/lesson/attention-weights">Attention, one word at a time</a></li>
                 <li><a href="/lesson/self-attention">Self-attention</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:stack -->
+              <h3>A tiny transformer, end to end</h3>
+              <p>Positions, masks, many heads and residual connections, stacked into a small GPT that writes text.</p>
+              <ol start="50">
+                <li><a href="/lesson/positions">Where each word stands</a></li>
+                <li><a href="/lesson/causal-mask">No looking ahead</a></li>
+                <li><a href="/lesson/multi-head-attention">Several heads at once</a></li>
+                <li><a href="/lesson/residuals-and-layer-norm">Keeping the signal alive</a></li>
+                <li><a href="/lesson/transformer-block">One transformer block</a></li>
+                <li><a href="/lesson/generate-text">The model writes</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:diffusion -->
+              <h3>Diffusion: pictures out of noise</h3>
+              <p>How image generators work: add noise step by step, learn to take it away, then start from pure noise.</p>
+              <ol start="56">
+                <li><a href="/lesson/adding-noise">Adding noise</a></li>
+                <li><a href="/lesson/noise-schedule">The noise schedule</a></li>
+                <li><a href="/lesson/predicting-noise">Predicting the noise</a></li>
+                <li><a href="/lesson/denoising-step">One step back</a></li>
+                <li><a href="/lesson/sampling-loop">The sampling loop</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:score -->
+              <h3>Is the model any good?</h3>
+              <p>Accuracy, baselines, precision and recall, perplexity, and how to test a language model with an eval of your own.</p>
+              <ol start="61">
+                <li><a href="/lesson/accuracy-and-baselines">Accuracy and its baseline</a></li>
+                <li><a href="/lesson/precision-and-recall">Precision and recall</a></li>
+                <li><a href="/lesson/perplexity">Perplexity</a></li>
+                <li><a href="/lesson/comparing-texts">When the answer is text</a></li>
+                <li><a href="/lesson/evals-for-llms">Evals for language models</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:messages -->
+              <h3>Talking to a language model in code</h3>
+              <p>Messages and roles, prompt templates, examples in the prompt, JSON you can trust, and the limits of the context window.</p>
+              <ol start="66">
+                <li><a href="/lesson/messages-and-roles">Messages and roles</a></li>
+                <li><a href="/lesson/prompt-templates">Prompt templates</a></li>
+                <li><a href="/lesson/few-shot-examples">Few-shot examples</a></li>
+                <li><a href="/lesson/structured-output">Structured output</a></li>
+                <li><a href="/lesson/context-window">The context window</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:search -->
+              <h3>Retrieval: give the model the right text</h3>
+              <p>Cut documents into chunks, find the ones that answer a question, and put them in the prompt. Then measure how well it works.</p>
+              <ol start="71">
+                <li><a href="/lesson/chunking">Cut documents into chunks</a></li>
+                <li><a href="/lesson/bag-of-words">Texts as word counts</a></li>
+                <li><a href="/lesson/tf-idf">Rare words matter more</a></li>
+                <li><a href="/lesson/similarity-search">Search by similarity</a></li>
+                <li><a href="/lesson/augmented-prompt">Hand the passages to the model</a></li>
+                <li><a href="/lesson/retrieval-quality">Is the search any good?</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:agent-loop -->
+              <h3>Build your first agent</h3>
+              <p>A language model in a loop with tools. Write the tools, read the model’s requests, run them, and stop when the job is done.</p>
+              <ol start="77">
+                <li><a href="/lesson/what-is-an-agent">What is an agent?</a></li>
+                <li><a href="/lesson/tools">Tools are functions</a></li>
+                <li><a href="/lesson/tool-calls">Reading the model's reply</a></li>
+                <li><a href="/lesson/agent-loop">The agent loop</a></li>
+                <li><a href="/lesson/stopping-and-limits">Stopping and limits</a></li>
+                <li><a href="/lesson/when-tools-fail">When tools fail</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:notes -->
+              <h3>Agents that remember and plan</h3>
+              <p>Memory across turns, notes that last, thinking before acting, plans, checking its own work, and agents that work together.</p>
+              <ol start="83">
+                <li><a href="/lesson/conversation-memory">A conversation that remembers</a></li>
+                <li><a href="/lesson/notes-and-state">Notes that outlast the conversation</a></li>
+                <li><a href="/lesson/react">Thinking before acting</a></li>
+                <li><a href="/lesson/plan-then-act">Plan first, then act</a></li>
+                <li><a href="/lesson/reflection">Checking your own work</a></li>
+                <li><a href="/lesson/multi-agent">A team of agents</a></li>
+              </ol>
+            </li>
+            <li class="track">
+              <!-- doodle:shield -->
+              <h3>Agents you can trust</h3>
+              <p>Tool schemas, guardrails, prompt injection, budgets, traces and tests: what it takes to let an agent loose.</p>
+              <ol start="89">
+                <li><a href="/lesson/tool-schemas">Describe your tools</a></li>
+                <li><a href="/lesson/guardrails">Guardrails</a></li>
+                <li><a href="/lesson/prompt-injection">Prompt injection</a></li>
+                <li><a href="/lesson/budgets">Budgets</a></li>
+                <li><a href="/lesson/tracing">Tracing an agent</a></li>
+                <li><a href="/lesson/testing-agents">Testing an agent</a></li>
               </ol>
             </li>
           </ul>
@@ -209,7 +398,7 @@
             <li class="step">
               <!-- doodle:file -->
               <h3>Set an assignment from an <code>.ipynb</code></h3>
-              <p>Upload a notebook, start from a sample, or begin with an empty one. Add instructions, a due date and points, and publish when it is ready.</p>
+              <p>Upload a notebook, start from a sample, or describe the exercise and let the assistant draft it with you: explanations, starter code and checks. Add a due date and points, and publish when it is ready.</p>
             </li>
             <li class="step">
               <!-- doodle:join-code -->

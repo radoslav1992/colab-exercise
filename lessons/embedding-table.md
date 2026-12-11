@@ -153,4 +153,4 @@ assert np.allclose(sentence_vec, E[[3, 0, 4]].mean(axis=0)), "`sentence_vec` sho
 - `E[ids]` looks up a whole sentence: a matrix with one row per token.
 - **Averaging** the rows gives one vector for the sentence, but forgets the order of the words and treats every word alike.
 
-That last point is the problem the next track solves. In "the bank of the river", the word "bank" should take its meaning from "river", and not from "the" or "of". Letting each word decide which other words matter to it is called **attention**.
+That last point is the problem the track "Attention" solves, once the two tracks before it have shown how a network learns. In "the bank of the river", the word "bank" should take its meaning from "river", and not from "the" or "of". Letting each word decide which other words matter to it is called **attention**.

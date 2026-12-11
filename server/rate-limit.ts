@@ -38,6 +38,20 @@ export class RateLimiter {
     return !!row && row.reset_at > this.now() && row.count >= limit
   }
 
+  /** How many hits `key` has in its current window. */
+  async used(key: string): Promise<number> {
+    const row = await this.db
+      .prepare('SELECT count, reset_at FROM rate_limits WHERE key = ?')
+      .bind(key)
+      .first<{ count: number; reset_at: number }>()
+    return row && row.reset_at > this.now() ? row.count : 0
+  }
+
+  /** Give back one hit, for work that was counted and then could not be done. */
+  async refund(key: string): Promise<void> {
+    await this.db.prepare('UPDATE rate_limits SET count = count - 1 WHERE key = ? AND count > 0').bind(key).run()
+  }
+
   async reset(key: string): Promise<void> {
     await this.db.prepare('DELETE FROM rate_limits WHERE key = ?').bind(key).run()
   }

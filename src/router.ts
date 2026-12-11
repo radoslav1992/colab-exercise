@@ -24,13 +24,15 @@ export type Route =
   | { view: 'assignment'; id: string }
   | { view: 'starter'; id: string }
   | { view: 'submission'; assignment: string; student: string }
+  /** The assistant that helps a teacher build a notebook or an assignment. */
+  | { view: 'assistant' }
   | { view: 'account' }
   | { view: 'privacy' }
   | { view: 'reset' }
   | { view: 'not-found' }
 
 /** The pages of the app, which the build writes next to index.html. Keep in step with `parseRoute`. */
-export const PAGES = ['playground', 'learn', 'courses', 'course', 'assignment', 'starter', 'submission', 'account', 'privacy', 'reset'] as const
+export const PAGES = ['playground', 'learn', 'courses', 'course', 'assignment', 'starter', 'submission', 'assistant', 'account', 'privacy', 'reset'] as const
 
 /** The lessons' pages, which the build also writes: "lesson/tokens" is the file lesson/tokens.html. */
 export const LESSON_PAGES: string[] = LESSON_ORDER.map((slug) => `lesson/${slug}`)
@@ -66,6 +68,8 @@ export function parseRoute(location: { pathname: string; search: string }): Rout
       const student = query.get('student') ?? ''
       return ID.test(id) && ID.test(student) ? { view: 'submission', assignment: id, student } : { view: 'not-found' }
     }
+    case '/assistant':
+      return { view: 'assistant' }
     case '/account':
       return { view: 'account' }
     case '/privacy':

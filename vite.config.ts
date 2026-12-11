@@ -1,7 +1,9 @@
 /// <reference types="vitest/config" />
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
+import { LESSON_DATA } from './server/lesson-assets.ts'
+import { parseLesson } from './src/learn/parse.ts'
 import { LESSON_PAGES, PAGES } from './src/router.ts'
 
 const PYODIDE_FILES = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json']
@@ -85,6 +87,64 @@ function viewPages(): Plugin {
 }
 
 /**
+ * Every lesson as a JSON file next to the site: lesson-data/<name>.json. The page does not use
+ * them (it loads the lessons from its own bundle). They are for the Worker, which has no file system: when
+ * the tutor is asked about a step, the Worker reads the lesson here, through its assets binding,
+ * so that what the model is told about the step comes from the server (server/lesson-assets.ts).
+ */
+function lessonData(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'lesson-data',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    closeBundle() {
+      const folder = resolve(outDir, LESSON_DATA)
+      if (!existsSync(resolve(outDir))) return
+      mkdirSync(folder, { recursive: true })
+      for (const name of readdirSync(resolve('lessons'))) {
+        if (!name.endsWith('.md')) continue
+        const slug = name.slice(0, -3)
+        writeFileSync(resolve(folder, `${slug}.json`), JSON.stringify(parseLesson(slug, readFileSync(resolve('lessons', name), 'utf8'))))
+      }
+    },
+  }
+}
+
+/**
+ * The course map lists every lesson, but a page needs the text of one lesson at a time. This
+ * module, `virtual:lesson-index`, is what the map needs of each (title, summary, level, step ids:
+ * src/learn/types.ts, LessonInfo), made from /lessons when the site is built; the lessons
+ * themselves are loaded one by one (src/learn/content.ts).
+ */
+const LESSON_INDEX = 'virtual:lesson-index'
+function lessonIndex(): Plugin {
+  const resolved = `\0${LESSON_INDEX}`
+  return {
+    name: 'lesson-index',
+    resolveId(source) {
+      return source === LESSON_INDEX ? resolved : null
+    },
+    load(id) {
+      if (id !== resolved) return null
+      const folder = resolve('lessons')
+      const index = readdirSync(folder)
+        .filter((name) => name.endsWith('.md'))
+        .sort()
+        .map((name) => {
+          const file = resolve(folder, name)
+          this.addWatchFile(file)
+          const lesson = parseLesson(name.slice(0, -3), readFileSync(file, 'utf8'))
+          const { slug, title, summary, minutes, level, concepts } = lesson
+          return { slug, title, summary, minutes, level, concepts, steps: lesson.steps.map((step) => step.id) }
+        })
+      return `export default ${JSON.stringify(index)}`
+    },
+  }
+}
+
+/**
  * Doodles are files (src/doodles/*.svg, drawn by scripts/doodles.mjs). A page that is a document,
  * like the landing page, gets them written into its HTML here, when the site is built, so that
  * they are there without JavaScript and take the colours of the theme:
@@ -115,7 +175,7 @@ function inlineDoodles(): Plugin {
 const apiTarget = process.env.NOTEBOOK_LAB_API
 
 export default defineConfig(({ mode }) => ({
-  plugins: [offlineRuntime(mode), viewPages(), inlineDoodles()],
+  plugins: [offlineRuntime(mode), viewPages(), lessonIndex(), lessonData(), inlineDoodles()],
   // Three documents, no fallback to index.html: an unknown address is a 404 in development too.
   appType: 'mpa' as const,
   server: apiTarget ? { proxy: { '/api': { target: apiTarget, changeOrigin: false } } } : undefined,

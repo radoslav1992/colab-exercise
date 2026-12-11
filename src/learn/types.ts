@@ -53,6 +53,21 @@ export interface Lesson {
   recap: string
 }
 
+/**
+ * What the course map needs to know about a lesson, without its text. The page has these for every
+ * lesson (a small index made when the site is built), and loads a lesson itself only when it is opened.
+ */
+export interface LessonInfo {
+  slug: string
+  title: string
+  summary: string
+  minutes: number
+  level: Level
+  concepts: string[]
+  /** The ids of its steps, in order. */
+  steps: string[]
+}
+
 export interface Track {
   id: string
   title: string

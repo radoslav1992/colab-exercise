@@ -5,23 +5,15 @@
  * They run where the tests of accounts run (the real Worker under `wrangler dev`, or the Node
  * server), and once more against a site without accounts.
  */
+import { readFileSync } from 'node:fs'
+import { parseLesson } from '../../src/learn/parse.ts'
+import { LESSON_ORDER, TRACKS } from '../../src/learn/tracks.ts'
 import { assert, assertEqual, assertExcludes, assertIncludes } from './helpers.mjs'
 
 const SECRET_KEY = 'notebook-lab:session-secret'
 
-/** The lessons of the landing page, in order: the text of each link and where it leads. */
-const LESSONS = [
-  ['Text becomes tokens', 'tokens'],
-  ['A model that counts', 'counting-next-words'],
-  ['Scores to probabilities', 'softmax'],
-  ['Temperature', 'temperature'],
-  ['Choosing the next word', 'sampling'],
-  ['Words as vectors', 'word-vectors'],
-  ['Nearest words', 'nearest-words'],
-  ['From ids to vectors', 'embedding-table'],
-  ['Attention, one word at a time', 'attention-weights'],
-  ['Self-attention', 'self-attention'],
-]
+/** The lessons of the landing page, in order: the text of each link and where it leads. They are the course's (src/learn/tracks.ts). */
+const LESSONS = LESSON_ORDER.map((slug) => [parseLesson(slug, readFileSync(new URL(`../../lessons/${slug}.md`, import.meta.url), 'utf8')).title, slug])
 
 /** The five topics of the landing page and the sample notebook each one opens, and the note that says where to start. */
 const TOPICS = [
@@ -180,21 +172,23 @@ export function register(suite, env) {
     const problems = watch(page)
     await page.goto(`${base}/`)
     assertEqual(await page.locator('.track ol a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), LESSONS.map(([title, slug]) => [title, `/lesson/${slug}`]), 'the lessons, in order')
-    // The numbers run on from one track to the next: 1 to 10.
-    assertEqual(await page.locator('.track ol').evaluateAll((lists) => lists.map((list) => [list.start, list.children.length])), [[1, 5], [6, 3], [9, 2]], 'the lists are numbered through')
-    assertEqual(await page.locator('.track > svg.doodle').count(), 3, 'every track has a drawing')
+    // The numbers run on from one track to the next.
+    let first = 1
+    const numbering = TRACKS.map((track) => [(first += track.lessons.length) - track.lessons.length, track.lessons.length])
+    assertEqual(await page.locator('.track ol').evaluateAll((lists) => lists.map((list) => [list.start, list.children.length])), numbering, 'the lists are numbered through')
+    assertEqual(await page.locator('.track > svg.doodle').count(), TRACKS.length, 'every track has a drawing')
     await page.getByRole('link', { name: 'Start the first lesson' }).click()
-    await page.waitForURL(`${base}/lesson/tokens`)
-    await page.getByRole('heading', { level: 1, name: 'Text becomes tokens' }).waitFor()
+    await page.waitForURL(`${base}/lesson/${LESSONS[0][1]}`)
+    await page.getByRole('heading', { level: 1, name: LESSONS[0][0] }).waitFor()
     for (const name of ['All lessons', 'See all lessons']) {
       await page.goto(`${base}/`)
       await page.getByRole('link', { name, exact: true }).click()
       await page.waitForURL(`${base}/learn`)
-      await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
+      await page.getByRole('heading', { level: 1, name: 'Learn Python and AI by building it' }).waitFor()
     }
     // The map in the app lists the same lessons under the same names.
     assertEqual(await page.locator('.lesson-card h3 a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('href')])), LESSONS.map(([title, slug]) => [title, `/lesson/${slug}`]), 'the course map has the same lessons')
-    for (const [title, slug] of [LESSONS[2], LESSONS[9]]) {
+    for (const [title, slug] of [LESSONS[2], LESSONS[LESSONS.length - 1]]) {
       await page.goto(`${base}/`)
       await page.locator('.track').getByRole('link', { name: title, exact: true }).click()
       await page.waitForURL(`${base}/lesson/${slug}`)
@@ -417,12 +411,12 @@ export function registerWithoutAccounts(suite, env, site) {
     assertEqual(await page.locator('.site-tools').getByRole('button', { name: 'Sign in' }).count(), 0, 'no sign-in button there either')
     // The lessons need no account: the map and a lesson open, and neither offers an account that cannot be made.
     await page.goto(`${site.url}/learn`)
-    await page.getByRole('heading', { level: 1, name: 'Learn how AI works by building it' }).waitFor()
+    await page.getByRole('heading', { level: 1, name: 'Learn Python and AI by building it' }).waitFor()
     assertEqual(await page.locator('.lesson-save-note').innerText(), 'Your progress is saved in this browser.', 'where progress is kept, without the offer of an account')
     assertEqual(await page.locator('.learn-teachers').count(), 0, 'and no word about teaching, which needs accounts')
-    await page.locator('.lesson-card').getByRole('link', { name: 'Text becomes tokens' }).click()
+    await page.locator('.lesson-card').getByRole('link', { name: LESSONS[0][0] }).click()
     await page.waitForSelector('.lesson-page .step')
-    assertEqual(new URL(page.url()).pathname, '/lesson/tokens', 'the first lesson')
+    assertEqual(new URL(page.url()).pathname, `/lesson/${LESSONS[0][1]}`, 'the first lesson')
     assertEqual(await page.getByRole('button', { name: /Sign in|Create a free account/ }).count(), 0, 'no account is offered in a lesson either')
     await ctx.close()
   })

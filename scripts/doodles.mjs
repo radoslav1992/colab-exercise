@@ -773,6 +773,307 @@ draw('not-found', 200, 140, 149, (d) => {
   d.text(170, 44, '404', { size: 26, anchor: 'middle', rotate: 8 })
 })
 
+// --- The tracks of the course (src/learn/tracks.ts) -------------------------------------------------
+
+// Python from zero: a first line of code and what it prints.
+draw('first-code', 240, 120, 151, (d) => {
+  d.fillRect(14, 14, 212, 44, 'fy', [3, 3])
+  d.rect(14, 14, 212, 44, { roughness: 0.8 })
+  d.text(26, 44, 'print("hello")', { size: 27 })
+  d.arrow(
+    [
+      [56, 64],
+      [52, 80],
+      [66, 94],
+    ],
+    { roughness: 0.5, cls: 'db' },
+  )
+  d.text(78, 104, 'hello', { size: 30, cls: 'tb' })
+  d.line(150, 100, 150, 82, { roughness: 0.4, width: 2.4 })
+})
+
+// Python building blocks: a few blocks that stack.
+draw('blocks', 240, 120, 157, (d) => {
+  d.fillRect(40, 70, 70, 36, 'fb', [3, 3])
+  d.rect(40, 70, 70, 36, { roughness: 0.9 })
+  d.rect(112, 70, 70, 36, { roughness: 0.9 })
+  d.fillRect(76, 32, 70, 36, 'fy', [3, 3])
+  d.rect(76, 32, 70, 36, { roughness: 0.9 })
+  d.text(75, 96, '{ }', { size: 26, anchor: 'middle' })
+  d.text(147, 96, '[ ]', { size: 26, anchor: 'middle' })
+  d.text(111, 58, 'def', { size: 25, anchor: 'middle' })
+  d.rect(170, 14, 46, 30, { roughness: 0.9, dash: '5 5' })
+  d.arrow(
+    [
+      [190, 48],
+      [186, 58],
+      [172, 64],
+    ],
+    { roughness: 0.5 },
+  )
+})
+
+// NumPy: a grid of numbers, with one row marked.
+draw('grid', 240, 120, 163, (d) => {
+  const x0 = 54
+  const y0 = 12
+  const cell = 32
+  d.fillRect(x0, y0 + cell, cell * 4, cell, 'fy', [2, 2])
+  for (let i = 0; i <= 3; i++) d.line(x0, y0 + i * cell, x0 + 4 * cell, y0 + i * cell, { roughness: 0.6 })
+  for (let j = 0; j <= 4; j++) d.line(x0 + j * cell, y0, x0 + j * cell, y0 + 3 * cell, { roughness: 0.6 })
+  const numbers = [
+    ['1', '2', '3', '4'],
+    ['5', '6', '7', '8'],
+    ['9', '0', '1', '2'],
+  ]
+  numbers.forEach((row, i) => row.forEach((n, j) => d.text(x0 + j * cell + cell / 2, y0 + i * cell + 24, n, { size: 24, anchor: 'middle' })))
+  d.text(34, y0 + cell + 24, '×2', { size: 24, anchor: 'middle', cls: 'tb' })
+})
+
+// Machine learning: points and the line that fits them.
+draw('fit-line', 240, 120, 167, (d) => {
+  d.line(30, 104, 222, 104, { roughness: 0.5 })
+  d.line(30, 104, 30, 12, { roughness: 0.5 })
+  const points = [
+    [48, 90],
+    [66, 78],
+    [84, 82],
+    [100, 64],
+    [122, 60],
+    [140, 46],
+    [158, 50],
+    [178, 32],
+    [198, 28],
+  ]
+  for (const [x, y] of points) d.dot(x, y, 3, 'fk')
+  d.line(40, 96, 212, 20, { cls: 'db', width: 3, roughness: 0.7 })
+})
+
+// Tokenizers: a word cut into pieces.
+draw('pieces', 240, 120, 173, (d) => {
+  const parts = [
+    ['token', 12, 78],
+    ['iz', 98, 40],
+    ['ation', 146, 80],
+  ]
+  parts.forEach(([text, x, w], i) => {
+    if (i === 1) d.fillRect(x, 40, w, 38, 'fy', [2.5, 2.5])
+    d.rect(x, 40, w, 38, { roughness: 0.8 })
+    d.text(x + w / 2, 68, text, { size: 27, anchor: 'middle' })
+  })
+  d.line(94, 22, 94, 96, { cls: 'dr', dash: '5 6', roughness: 0.4 })
+  d.line(142, 22, 142, 96, { cls: 'dr', dash: '5 6', roughness: 0.4 })
+})
+
+// Gradient descent: a ball rolls down a curve, step by step.
+draw('downhill', 240, 120, 179, (d) => {
+  // A bowl: lowest at x = 140.
+  const height = (x) => Math.round(18 + (1 - ((x - 140) / 120) ** 2) * 84)
+  const curve = []
+  for (let i = 0; i <= 12; i++) curve.push([Math.round(20 + i * 16.6), height(Math.round(20 + i * 16.6))])
+  d.curve(curve, { roughness: 0.5, width: 2.4 })
+  const steps = [36, 66, 92, 112, 128].map((x) => [x, height(x) - 8])
+  steps.forEach(([x, y], i) => {
+    if (i < steps.length - 1) d.dot(x, y, 3.2, 'fk')
+  })
+  for (let i = 0; i < steps.length - 2; i++) d.arrow([steps[i], [(steps[i][0] + steps[i + 1][0]) / 2, steps[i][1] - 8], steps[i + 1]], { cls: 'db', roughness: 0.4, head: 6 })
+  const [bx, by] = steps[steps.length - 1]
+  d.parts.push(`<circle cx="${bx + 8}" cy="${by + 1}" r="7" class="fy"/>`)
+  d.ellipse(bx + 6, by - 1, 14, 14, { roughness: 0.6 })
+})
+
+// A neural network: three layers of neurons, joined up.
+draw('network', 240, 120, 181, (d) => {
+  const layers = [
+    [36, [28, 60, 92]],
+    [120, [18, 46, 74, 102]],
+    [204, [44, 76]],
+  ]
+  for (let l = 0; l < layers.length - 1; l++) {
+    const [x1, ys1] = layers[l]
+    const [x2, ys2] = layers[l + 1]
+    for (const y1 of ys1) for (const y2 of ys2) d.line(x1 + 9, y1, x2 - 9, y2, { roughness: 0.4, width: 1.1 })
+  }
+  d.line(45, 60, 111, 46, { cls: 'db', width: 3, roughness: 0.4 })
+  d.line(129, 46, 195, 44, { cls: 'db', width: 3, roughness: 0.4 })
+  layers.forEach(([x, ys], l) => {
+    for (const y of ys) {
+      if (l === 1 && y === 46) d.parts.push(`<circle cx="${x + 2}" cy="${y + 2}" r="9" class="fy"/>`)
+      d.ellipse(x, y, 18, 18, { roughness: 0.7 })
+    }
+  })
+})
+
+// A transformer: blocks stacked on each other, tokens in at the bottom, the next one out at the top.
+draw('stack', 240, 120, 191, (d) => {
+  const labels = ['block', 'block', 'block']
+  labels.forEach((label, i) => {
+    const y = 76 - i * 26
+    if (i === 1) d.fillRect(70, y, 100, 22, 'fy', [2.5, 2.5])
+    d.rect(70, y, 100, 22, { roughness: 0.8 })
+    d.text(120, y + 17, label, { size: 20, anchor: 'middle' })
+  })
+  d.arrow(
+    [
+      [44, 110],
+      [50, 96],
+      [64, 90],
+    ],
+    { roughness: 0.5, head: 6 },
+  )
+  d.text(14, 116, 'the cat', { size: 20 })
+  d.arrow(
+    [
+      [176, 34],
+      [192, 30],
+      [200, 20],
+    ],
+    { roughness: 0.5, head: 6, cls: 'db' },
+  )
+  d.text(206, 22, 'sat', { size: 22, cls: 'tb' })
+})
+
+// Evaluation: answers marked right and wrong, and the score.
+draw('score', 240, 120, 193, (d) => {
+  const rows = [
+    [22, true],
+    [50, true],
+    [78, false],
+    [106, true],
+  ]
+  for (const [y, right] of rows) {
+    d.line(24, y, 118, y - 1, { roughness: 0.5, width: 1.4, dash: '2 6' })
+    if (right) d.poly([[130, y - 6], [136, y + 1], [148, y - 12]], { close: false, cls: 'dg', width: 3, roughness: 0.5 })
+    else {
+      d.line(130, y - 10, 144, y + 2, { cls: 'dr', width: 3, roughness: 0.5 })
+      d.line(144, y - 10, 130, y + 2, { cls: 'dr', width: 3, roughness: 0.5 })
+    }
+  }
+  d.ellipse(196, 60, 60, 44, { cls: 'dr', double: true, roughness: 1 })
+  d.text(196, 69, '3/4', { size: 28, anchor: 'middle', cls: 'tr' })
+})
+
+// Prompting: a message goes to the model, and a reply comes back.
+draw('messages', 240, 120, 197, (d) => {
+  d.fillRect(14, 12, 130, 40, 'fb', [3, 3])
+  d.path('M14 12 L144 12 L144 52 L44 52 L30 64 L32 52 L14 52 Z', { roughness: 0.7 })
+  d.line(28, 26, 126, 25, { roughness: 0.5, width: 1.4 })
+  d.line(28, 38, 104, 37, { roughness: 0.5, width: 1.4 })
+  d.fillRect(96, 66, 130, 40, 'fy', [3, 3])
+  d.path('M96 66 L226 66 L226 106 L212 106 L214 117 L198 106 L96 106 Z', { roughness: 0.7 })
+  d.line(110, 80, 208, 79, { roughness: 0.5, width: 1.4 })
+  d.line(110, 92, 180, 91, { roughness: 0.5, width: 1.4 })
+})
+
+// Retrieval: a magnifying glass finds the right page among several.
+draw('search', 240, 120, 199, (d) => {
+  const pages = [
+    [18, 22],
+    [74, 14],
+    [130, 22],
+  ]
+  pages.forEach(([x, y], i) => {
+    if (i === 1) d.fillRect(x, y, 46, 60, 'fy', [3, 3])
+    d.rect(x, y, 46, 60, { roughness: 0.8 })
+    for (let k = 0; k < 4; k++) d.line(x + 8, y + 14 + k * 11, x + 38 - (k % 2) * 8, y + 14 + k * 11, { roughness: 0.4, width: 1.3 })
+  })
+  d.ellipse(182, 62, 44, 44, { double: true, roughness: 0.8, cls: 'db' })
+  d.line(198, 79, 222, 106, { roughness: 0.5, width: 5, cls: 'db' })
+  d.arrow(
+    [
+      [160, 66],
+      [140, 74],
+      [124, 68],
+    ],
+    { roughness: 0.5, head: 6 },
+  )
+})
+
+// An agent: think, act, look at the result, and round again.
+draw('agent-loop', 240, 120, 211, (d) => {
+  const stops = [
+    ['think', 120, 24],
+    ['act', 196, 88],
+    ['look', 44, 88],
+  ]
+  d.parts.push('<circle cx="122" cy="20" r="19" class="fy"/>')
+  for (const [word, x, y] of stops) {
+    d.ellipse(x, y - 6, 64, 32, { roughness: 0.8 })
+    d.text(x, y + 1, word, { size: 23, anchor: 'middle' })
+  }
+  d.arrow(
+    [
+      [154, 28],
+      [182, 42],
+      [194, 62],
+    ],
+    { cls: 'db', roughness: 0.4, width: 2.4 },
+  )
+  d.arrow(
+    [
+      [162, 92],
+      [120, 102],
+      [80, 92],
+    ],
+    { cls: 'db', roughness: 0.4, width: 2.4 },
+  )
+  d.arrow(
+    [
+      [44, 62],
+      [56, 40],
+      [84, 26],
+    ],
+    { cls: 'db', roughness: 0.4, width: 2.4 },
+  )
+})
+
+// Agents that remember and plan: a notepad with a list, some of it ticked off.
+draw('notes', 240, 120, 223, (d) => {
+  d.fillRect(66, 12, 108, 98, 'fy', [3, 3])
+  d.rect(66, 12, 108, 98, { roughness: 0.8 })
+  for (let i = 0; i < 6; i++) d.ellipse(80 + i * 16, 12, 6, 9, { roughness: 0.4, width: 1.4 })
+  const rows = [36, 58, 80, 100]
+  rows.forEach((y, i) => {
+    d.rect(78, y - 9, 11, 11, { roughness: 0.6, width: 1.5 })
+    d.line(98, y - 3, 160 - (i % 2) * 16, y - 4, { roughness: 0.5, width: 1.4 })
+    if (i < 2) d.poly([[79, y - 5], [83, y], [92, y - 13]], { close: false, cls: 'dg', width: 2.6, roughness: 0.4 })
+  })
+  d.arrow(
+    [
+      [200, 30],
+      [190, 50],
+      [180, 76],
+    ],
+    { roughness: 0.5, head: 6, cls: 'db' },
+  )
+  d.text(206, 26, 'next', { size: 21, anchor: 'middle', cls: 'tb' })
+})
+
+// Agents you can trust: a shield with a tick, and a limit that is not crossed.
+draw('shield', 240, 120, 227, (d) => {
+  d.parts.push('<path d="M123 15L160 27L160 63C160 87 143 101 123 111C103 101 86 87 86 63L86 27Z" class="fy"/>')
+  d.path('M120 12 L157 24 L157 60 C157 84 140 98 120 108 C100 98 83 84 83 60 L83 24 Z', { roughness: 0.7, width: 2.4 })
+  d.poly([[102, 58], [115, 72], [140, 40]], { close: false, cls: 'dg', width: 4, roughness: 0.5 })
+  d.line(24, 100, 24, 22, { cls: 'dr', dash: '6 6', roughness: 0.4 })
+  d.line(216, 100, 216, 22, { cls: 'dr', dash: '6 6', roughness: 0.4 })
+  d.arrow(
+    [
+      [44, 60],
+      [56, 60],
+      [68, 60],
+    ],
+    { roughness: 0.4, head: 6 },
+  )
+  d.arrow(
+    [
+      [196, 60],
+      [184, 60],
+      [172, 60],
+    ],
+    { roughness: 0.4, head: 6 },
+  )
+})
+
 mkdirSync(out, { recursive: true })
 for (const file of readdirSync(out)) if (file.endsWith('.svg')) rmSync(join(out, file))
 let total = 0

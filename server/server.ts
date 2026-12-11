@@ -7,8 +7,9 @@ import type { IncomingMessage } from 'node:http'
 import type { DatabaseSync } from 'node:sqlite'
 import { serve, type ServerType } from '@hono/node-server'
 import type { Context } from 'hono'
-import { createApi, type ApiOptions, type OutgoingEmail } from './app.ts'
+import { createApi, type ApiOptions, type AssistantOptions, type OutgoingEmail, type TutorOptions } from './app.ts'
 import { asSqlDb, openDb } from './db.ts'
+import { lessonsFromFolder } from './lessons.ts'
 import { createStatic, type StaticOptions } from './static.ts'
 import { sweepExpired } from './sweep.ts'
 
@@ -25,6 +26,11 @@ export interface ServerConfig {
   /** What to do with emails. Without it, "forgot password" is off, as on Cloudflare without the EMAIL binding. */
   sendEmail?: (message: OutgoingEmail) => Promise<void>
   now?: () => number
+  /** "Ask the tutor" in the lessons, and the teacher's assistant (server/tutorModel.ts). Without them, both are off. */
+  tutor?: TutorOptions
+  assistant?: AssistantOptions
+  /** The folder with the lessons' Markdown files, which the tutor looks steps up in (default: ./lessons). */
+  lessonsFolder?: string
   /** Listen on this address only (default: 127.0.0.1). */
   hostname?: string
 }
@@ -46,6 +52,9 @@ export function createHandler(config: Omit<ServerConfig, 'port' | 'databasePath'
     controllerContact: config.controllerContact,
     sendEmail: config.sendEmail,
     now: config.now,
+    tutor: config.tutor,
+    assistant: config.assistant,
+    lessons: lessonsFromFolder(config.lessonsFolder ?? './lessons'),
     ...apiOptions,
   })
   const files = config.site ? createStatic(config.site) : null

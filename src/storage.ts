@@ -128,6 +128,43 @@ export function deleteRemoteCopiesOf(userId: string): void {
   }
 }
 
+// --- The notebook and the conversation on the assistant's page ------------------------------------
+
+/**
+ * What the assistant's page keeps between visits: the notebook being built and the conversation.
+ * It is one of a person's local copies, so it goes when they sign out (deleteRemoteCopiesOf).
+ */
+export interface AssistantDraft {
+  /** The file name shown and used for downloads. */
+  name: string
+  /** The notebook as `.ipynb` text. */
+  text: string
+  /** The conversation and the assignment's form, as the page wrote them. Checked by the page when read. */
+  chat: unknown
+}
+
+const assistantKey = (userId: string) => `${REMOTE}assistant:${userId}:draft`
+
+export function loadAssistantDraft(userId: string): AssistantDraft | null {
+  const raw = read(assistantKey(userId))
+  if (!raw) return null
+  try {
+    const draft = JSON.parse(raw) as Partial<AssistantDraft>
+    if (typeof draft.name === 'string' && typeof draft.text === 'string') return { name: draft.name, text: draft.text, chat: draft.chat }
+  } catch {
+    // A damaged entry is treated as missing.
+  }
+  return null
+}
+
+export function saveAssistantDraft(userId: string, draft: AssistantDraft): boolean {
+  return write(assistantKey(userId), JSON.stringify(draft))
+}
+
+export function deleteAssistantDraft(userId: string): void {
+  remove(assistantKey(userId))
+}
+
 export type Theme = 'light' | 'dark'
 
 export function savedTheme(): Theme | null {

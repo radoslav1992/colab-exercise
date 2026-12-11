@@ -9,8 +9,10 @@
  * code of the steps that are already done run again, quietly.
  */
 import type { EditorView } from '@codemirror/view'
+import { TUTOR_LIMITS, type TutorStatus } from '../../shared/tutor.ts'
+import { api, ApiError } from '../api.ts'
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
-import { findLesson, lessonNumber, LESSONS, nextLesson, trackOf } from '../learn/content.ts'
+import { lessonNumber, LESSONS, loadLesson, nextLesson, trackOf } from '../learn/content.ts'
 import { completeStep, lessonProgress, noteAnswerShown, noteHint, onProgress, restartLesson, saveCode, startLesson } from '../learn/store.ts'
 import { CHECK_PRELUDE, type Lesson, type Step } from '../learn/types.ts'
 import { renderMarkdown } from '../notebook/markdown.ts'
@@ -19,7 +21,7 @@ import { link } from '../router.ts'
 import { Runtime, type RuntimeState } from '../runtime/client.ts'
 import type { RunError, Status } from '../runtime/protocol.ts'
 import { openAuthDialog } from '../ui/auth.ts'
-import { button, el } from '../ui/dom.ts'
+import { button, el, uid } from '../ui/dom.ts'
 import { createEditor } from '../ui/editor.ts'
 import { icon } from '../ui/icons.ts'
 import { renderOutput } from '../ui/output.ts'
@@ -52,6 +54,19 @@ class StepView {
   private readonly hintButton = button('Hint', () => this.showHint())
   private readonly answerButton = button('Show answer', () => this.showAnswer())
   private readonly resetButton = button('Start this step again', () => this.resetCode())
+  private readonly tutorButton = button('Ask the tutor', () => this.toggleTutor(), 'button step-ask')
+  /** "Ask the tutor": a question box, and the tutor's replies under it. */
+  private readonly tutorEl = el('div', { class: 'step-tutor' })
+  private readonly tutorNote = el('p', { class: 'step-tutor-note' })
+  private readonly tutorForm = el('form', { class: 'step-tutor-form' })
+  private readonly tutorInput = el('input', { type: 'text', class: 'step-tutor-input', maxLength: TUTOR_LIMITS.question, autocomplete: 'off', placeholder: 'What is wrong here? (or ask your own question)' })
+  private readonly tutorSend = el('button', { type: 'submit', class: 'button primary' }, ['Ask'])
+  private readonly tutorReplies = el('div', { class: 'step-tutor-replies' })
+  private tutorOpen = false
+  private tutorBusy = false
+  /** What the page last said about this step's code, and the end of what the code printed: sent with a question. */
+  private lastFeedback = ''
+  private lastOutput = ''
   private hintsShown = 0
   private streamEl: HTMLPreElement | null = null
   private streamName = ''
@@ -74,10 +89,11 @@ class StepView {
     this.outputs.setAttribute('role', 'group')
     this.outputs.setAttribute('aria-label', `Output of step ${number}`)
     this.runButton.addEventListener('click', () => this.host.run(this))
-    this.actions.append(this.runButton, this.hintButton, this.answerButton, this.resetButton)
+    this.actions.append(this.runButton, this.hintButton, this.tutorButton, this.answerButton, this.resetButton)
     this.answerEl.hidden = true
-    // What the code printed comes right under the verdict; hints and the answer follow.
-    this.root.append(heading, markdown(step.text, 'step-text'), this.editorHost, this.actions, this.feedback, this.outputs, this.hintsEl, this.answerEl)
+    this.buildTutor()
+    // What the code printed comes right under the verdict; hints, the tutor and the answer follow.
+    this.root.append(heading, markdown(step.text, 'step-text'), this.editorHost, this.actions, this.feedback, this.outputs, this.hintsEl, this.tutorEl, this.answerEl)
     this.render()
   }
 
@@ -106,6 +122,84 @@ class StepView {
       this.showFeedback('ok', this.step.success ? `**Correct.** ${this.step.success}` : '**Correct.**')
     }
     this.setRunning(false)
+    this.drawTutor()
+  }
+
+  private buildTutor(): void {
+    const label = el('label', { class: 'visually-hidden' }, ['Your question for the tutor (optional)'])
+    this.tutorInput.id = uid('tutor-question')
+    label.htmlFor = this.tutorInput.id
+    this.tutorForm.append(label, this.tutorInput, this.tutorSend)
+    this.tutorForm.addEventListener('submit', (event) => {
+      event.preventDefault()
+      void this.askTutor()
+    })
+    this.tutorReplies.setAttribute('aria-live', 'polite')
+    this.tutorEl.append(el('p', { class: 'step-tutor-title' }, ['Ask the tutor']), this.tutorNote, this.tutorForm, this.tutorReplies)
+    this.tutorEl.hidden = true
+  }
+
+  /** Show the tutor's button and panel as the site and the account allow. Called again when either changes. */
+  drawTutor(): void {
+    const status = this.host.tutor
+    const offered = Boolean(status?.enabled) && !this.done
+    this.tutorButton.hidden = !offered
+    this.tutorEl.hidden = !offered || !this.tutorOpen
+    if (this.tutorEl.hidden || !status) return
+    this.tutorNote.replaceChildren()
+    if (!status.signedIn) {
+      const signUp = el('button', { type: 'button', class: 'link-button' }, ['Create a free account'])
+      signUp.addEventListener('click', () => void openAuthDialog('signup', 'student'))
+      const signIn = el('button', { type: 'button', class: 'link-button' }, ['sign in'])
+      signIn.addEventListener('click', () => void openAuthDialog('signin'))
+      this.tutorNote.append('The tutor reads your code and tells you where to look. It is for people with an account: ', signUp, ' or ', signIn, `. You get ${status.limit} questions a day; the hints work without one.`)
+      this.tutorForm.hidden = true
+      return
+    }
+    this.tutorForm.hidden = status.left <= 0
+    this.tutorNote.textContent =
+      status.left <= 0
+        ? `You have asked your ${status.limit} questions for today. The tutor is back tomorrow, and the hints still work.`
+        : `The tutor reads your code and what it printed, and tells you where to look. ${status.left} of ${status.limit} questions left today.`
+    this.tutorInput.disabled = this.tutorBusy
+    this.tutorSend.disabled = this.tutorBusy
+    this.tutorSend.replaceChildren(...(this.tutorBusy ? [icon('spinner'), 'Thinking…'] : ['Ask']))
+  }
+
+  private toggleTutor(): void {
+    this.tutorOpen = !this.tutorOpen
+    this.drawTutor()
+    if (this.tutorOpen && !this.tutorForm.hidden) this.tutorInput.focus()
+  }
+
+  private async askTutor(): Promise<void> {
+    if (this.tutorBusy || this.done) return
+    const question = this.tutorInput.value.trim().slice(0, TUTOR_LIMITS.question)
+    this.tutorBusy = true
+    this.drawTutor()
+    let reply: HTMLElement
+    try {
+      const answer = await this.host.askTutor({
+        lesson: this.lesson.slug,
+        step: this.step.id,
+        code: this.code.slice(0, TUTOR_LIMITS.code),
+        checker: this.lastFeedback.slice(0, TUTOR_LIMITS.checker),
+        output: this.lastOutput.slice(-TUTOR_LIMITS.output),
+        question,
+      })
+      reply = el('div', { class: 'step-tutor-reply' }, [question ? el('p', { class: 'step-tutor-question' }, [question]) : null, markdown(answer, 'step-tutor-answer')])
+      this.tutorInput.value = ''
+      // A reply from the tutor counts as a hint in the lesson's record.
+      noteHint(this.lesson.slug)
+    } catch (error) {
+      reply = el('p', { class: 'step-tutor-reply is-error' }, [error instanceof Error ? error.message : 'The tutor could not answer just now.'])
+    }
+    this.tutorBusy = false
+    // The step may have been finished, or the page left, while the tutor was thinking.
+    if (!this.root.isConnected) return
+    this.tutorReplies.append(reply)
+    this.drawTutor()
+    reply.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   get source(): string {
@@ -121,6 +215,7 @@ class StepView {
     this.runButton.replaceChildren(icon(running ? 'spinner' : 'play'), running ? label : 'Run')
     this.runButton.title = running ? '' : 'Run your code and check it (Shift+Enter)'
     this.hintButton.disabled = running
+    this.tutorButton.disabled = running
     this.answerButton.disabled = running
     this.resetButton.disabled = running
     const more = this.step.hints.length - this.hintsShown
@@ -129,6 +224,7 @@ class StepView {
   }
 
   showFeedback(kind: 'ok' | 'no' | 'error' | 'info', text: string): void {
+    this.lastFeedback = text
     this.feedback.className = `step-feedback is-${kind}`
     this.feedback.replaceChildren()
     if (!text) return
@@ -140,6 +236,12 @@ class StepView {
     this.outputs.replaceChildren()
     this.streamEl = null
     this.outputChars = 0
+    this.lastOutput = ''
+  }
+
+  /** Keep the end of what the step printed, for a question to the tutor. */
+  private noteOutput(text: string): void {
+    this.lastOutput = (this.lastOutput + text).slice(-TUTOR_LIMITS.output)
   }
 
   appendStream(name: 'stdout' | 'stderr', text: string): void {
@@ -152,11 +254,13 @@ class StepView {
       this.outputs.append(this.streamEl)
     }
     this.streamEl.textContent += text
+    this.noteOutput(text)
   }
 
   appendOutput(output: Output): void {
     this.streamEl = null
     this.outputs.append(renderOutput(output))
+    if (output.output_type === 'error') this.noteOutput(`\n${output.ename}: ${output.evalue}\n`)
   }
 
   markDone(): void {
@@ -230,10 +334,17 @@ export class LessonView implements View {
   /** Progress arrived from the account while a step was running: it is shown when the run is over. */
   private waiting = false
   private readonly stops: Array<() => void> = []
+  /** Whether this site has a tutor, and how many questions this account has left today. Null until the server has said. */
+  tutor: TutorStatus | null = null
 
-  constructor(slug: string) {
-    const lesson = findLesson(slug)
+  /** The page of the lesson called `slug`, once its text has loaded. */
+  static async open(slug: string): Promise<LessonView> {
+    const lesson = await loadLesson(slug)
     if (!lesson) throw new Error(`There is no lesson called "${slug}".`)
+    return new LessonView(lesson)
+  }
+
+  constructor(lesson: Lesson) {
     this.lesson = lesson
     this.root.id = 'main'
     document.title = `${lesson.title} · Notebook Lab`
@@ -244,6 +355,41 @@ export class LessonView implements View {
     this.stops.push(onProgress(() => this.progressChanged()))
     // Signing in or out, and learning whether this site has accounts, changes what the end of the lesson offers.
     this.stops.push(onSessionChange(() => !this.destroyed && this.drawEnd(this.position().endsWith(':-1'))))
+    // The tutor is for accounts, so who is signed in changes what its panel says.
+    this.stops.push(onSessionChange(() => void this.loadTutor()))
+    void this.loadTutor()
+  }
+
+  /** Ask the server whether lessons offer the tutor here. A site without accounts, or without a tutor, shows hints only. */
+  private async loadTutor(): Promise<void> {
+    if (!accountsAvailable()) return this.setTutor(null)
+    try {
+      this.setTutor(await api.tutorStatus())
+    } catch {
+      this.setTutor(null)
+    }
+  }
+
+  private setTutor(status: TutorStatus | null): void {
+    if (this.destroyed) return
+    this.tutor = status
+    for (const view of this.steps) view.drawTutor()
+  }
+
+  /** One question to the tutor about a step. Resolves to the reply (Markdown); rejects with a message for the learner. */
+  async askTutor(ask: Parameters<typeof api.askTutor>[0]): Promise<string> {
+    try {
+      const reply = await api.askTutor(ask)
+      if (this.tutor) this.setTutor({ ...this.tutor, left: reply.left })
+      return reply.answer
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (typeof error.data.left === 'number' && this.tutor) this.setTutor({ ...this.tutor, left: error.data.left })
+        // Signed out in another tab: the panel then asks for an account again.
+        if (error.status === 401 && this.tutor) this.setTutor({ ...this.tutor, signedIn: false, left: 0 })
+      }
+      throw error
+    }
   }
 
   /** The step to work on (-1: all are done) and the last restart: what decides which steps the page shows. */
