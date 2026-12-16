@@ -251,4 +251,4 @@ def self_attention(X, causal=False):
 
 A real transformer layer has more parts around this: learned matrices for queries, keys and values, several attention "heads" side by side, and a small network after them. A model stacks dozens of such layers. The step in the middle of each one is the function above.
 
-The playground has the long version: the notebook "Attention from scratch" adds the learned matrices and several heads.
+The next track, "A tiny transformer, end to end", adds those parts one by one and ends with a small model that writes text. The playground has the long version too: the notebook "Attention from scratch".

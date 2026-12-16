@@ -8,9 +8,10 @@
  */
 import { LIMITS, MAX_NOTEBOOK_BYTES } from '../shared/limits.ts'
 import { PROGRESS_LIMITS } from '../shared/progress.ts'
+import { ASSISTANT_LIMITS } from '../shared/assistant.ts'
 
 /** When the text last changed in substance, as YYYY-MM-DD. */
-export const PRIVACY_UPDATED = '2026-11-29'
+export const PRIVACY_UPDATED = '2026-12-11'
 
 export const SESSION_DAYS = 30
 export const RESET_MINUTES = 60
@@ -28,6 +29,9 @@ export interface Controller {
 
 /** Shown instead of the controller's name or contact until the owner has set them. */
 export const CONTROLLER_PLACEHOLDER = '[NOT SET: the operator of this site must fill in CONTROLLER_NAME and CONTROLLER_CONTACT before inviting students]'
+
+/** Where a question to the tutor or a message to the assistant goes. */
+const MODEL_TERMS = "The model is Anthropic's Claude, unless the operator of this site has chosen another maker's model (from Google or OpenAI, for example). The request reaches it either through Cloudflare, which hosts this site, and its AI Gateway service, which is told not to log your question or the reply, or directly from this site's server to Anthropic. The model's maker handles the request under its own terms. Cloudflare and these makers are based in the United States, so the data may be handled there."
 
 export function privacySections(controller: Controller, accounts: boolean): LegalSection[] {
   const name = controller.name || CONTROLLER_PLACEHOLDER
@@ -77,8 +81,25 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             'Your submissions: for each assignment, the latest notebook you submitted, when you first and last submitted, how many times, whether it was late, and how many check cells your browser reported as passed.',
             'Grades and feedback your teacher gives for a submission.',
             'For a short time: counters that limit repeated attempts (sign-in, sign-up, join codes, saving), keyed by email address, account or IP address; and, if you ask for one, a hash of a password reset link.',
+            'For a day: how many questions you asked the lesson tutor and how many messages you sent the assistant, keyed by your account, and how many came from your IP address. Not the questions, the messages or the replies.',
           ],
           'In your browser: the session cookie and the session secret that keep you signed in, a copy of the notebooks you are working on and of your progress in the lessons (so that work survives being offline), your theme, and your Hugging Face token if you set one. Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser. Only progress that could not be saved to your account yet, for example because you were offline, stays in the browser until you sign in again.',
+        ],
+      },
+      {
+        heading: 'Asking the tutor',
+        blocks: [
+          'Where the operator has switched it on, a lesson step has an Ask the tutor button, for people with an account. Nothing is sent until you ask a question in its panel. When you do, the page sends the lesson and step, the code in that step, the message the check showed, the end of what your code printed or the error it raised, and your question.',
+          `The server adds the lesson's own text (the step, its hints and its answer) and passes all of it to an AI model, which writes the reply. Your name, email address and account are not part of what is sent. Keep personal details out of your question and your code. ${MODEL_TERMS}`,
+          "This site doesn't keep your question, your code or the reply. It only counts the questions, as described above.",
+        ],
+      },
+      {
+        heading: 'Using the assistant',
+        blocks: [
+          `Where the operator has switched it on, teachers with an account have an assistant that helps them write a notebook or an assignment. Nothing is sent until you send it a message. When you do, the page sends your message, up to ${ASSISTANT_LIMITS.history} earlier messages of that chat, and the notebook open on that page: the text of every cell, whether it is a check cell, and a short part of what each cell last showed.`,
+          `The server passes all of it to an AI model, which answers with words and a list of changes that your browser then makes to the notebook, where you can undo them. Your name, email address and account are not part of what is sent. ${MODEL_TERMS} A notebook can hold details about other people, such as students' names: leave out of it anything you would not want sent.`,
+          `This site doesn't keep your messages, your notebook or the replies. The chat and the notebook stay in your browser's storage, so they are there when you come back, until you sign out or clear this site's data; when you make the notebook an assignment, it is stored like any other assignment. The server only counts the messages, as described above.`,
         ],
       },
       {
@@ -96,7 +117,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
       {
         heading: 'Where it is stored',
         blocks: [
-          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else.',
+          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else. The only exception is what you send to the tutor or the assistant, as described above.',
         ],
       },
       {

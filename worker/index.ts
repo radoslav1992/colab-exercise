@@ -3,8 +3,10 @@
  * only /api/* here); /api/* runs the same API as the Node server, backed by D1.
  */
 import { createApi, type Api, type OutgoingEmail, type PublicConfig } from '../server/app.ts'
+import { lessonsFromAssets } from '../server/lesson-assets.ts'
 import type { SqlDb } from '../server/sql.ts'
 import { sweepExpired } from '../server/sweep.ts'
+import { assistantFromSettings, tutorFromSettings, type AiBinding } from '../server/tutorModel.ts'
 
 /** The parts of Cloudflare's bindings that are used here. */
 interface AssetsBinding {
@@ -32,6 +34,23 @@ export interface Env {
   /** Who is responsible for the data (privacy page). Empty until the owner fills them in. */
   CONTROLLER_NAME?: string
   CONTROLLER_CONTACT?: string
+  /**
+   * The lesson tutor and the teacher's assistant (server/tutorModel.ts). With the AI binding
+   * ("ai" in wrangler.jsonc) and TUTOR_GATEWAY, questions go through Cloudflare AI Gateway, which
+   * holds the credentials. Without a gateway, ANTHROPIC_API_KEY (a secret) asks Anthropic
+   * directly. With neither, both are off and the lessons show hints only.
+   */
+  AI?: AiBinding
+  TUTOR_GATEWAY?: string
+  ANTHROPIC_API_KEY?: string
+  TUTOR_MODEL?: string
+  TUTOR_PER_VISITOR?: string
+  TUTOR_PER_DAY?: string
+  /** "on" switches the assistant at /assistant on. */
+  ASSISTANT?: string
+  ASSISTANT_MODEL?: string
+  ASSISTANT_PER_USER?: string
+  ASSISTANT_PER_DAY?: string
 }
 
 const JSON_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
@@ -60,6 +79,9 @@ function apiFor(env: Env, db: SqlDb, secure: boolean): Api {
         appUrl: env.APP_URL,
         controllerName: env.CONTROLLER_NAME,
         controllerContact: env.CONTROLLER_CONTACT,
+        tutor: tutorFromSettings(env),
+        lessons: lessonsFromAssets(env.ASSETS),
+        assistant: assistantFromSettings(env),
       }),
     }
     apis.set(secure, entry)

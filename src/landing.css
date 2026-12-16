@@ -466,7 +466,7 @@
 .track-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px;
+  gap: 44px 40px;
   margin: 0 0 28px;
   padding: 0;
   list-style: none;
@@ -479,8 +479,8 @@
 }
 
 .track > .doodle {
-  width: 200px;
-  height: 110px;
+  width: 160px;
+  height: 88px;
   margin-bottom: 12px;
 }
 
@@ -843,8 +843,8 @@
   }
 
   .track-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px 28px;
   }
 
   .facts-inner {
@@ -860,6 +860,10 @@
 @media (max-width: 620px) {
   .landing {
     font-size: 16px;
+  }
+
+  .track-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .band {

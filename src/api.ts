@@ -10,8 +10,10 @@
  * The secret must stay in this file: it is never put into a message to the worker, IndexedDB,
  * Cache Storage, a BroadcastChannel or an address, and requests go to this site's own /api/ only.
  */
+import type { AssistantAsk, AssistantReply, AssistantStatus } from '../shared/assistant.ts'
 import { SESSION_HEADER, type AssignmentState, type Role, type StudentStatus } from '../shared/limits.ts'
 import type { CourseProgress } from '../shared/progress.ts'
+import type { TutorAsk, TutorReply, TutorStatus } from '../shared/tutor.ts'
 import { SECRET_KEY } from './keys.ts'
 
 /** In memory too, for browsers whose storage is blocked: the session then lasts until the tab is closed. */
@@ -310,6 +312,15 @@ export const api = {
   lessonProgress: () => request<{ progress: unknown }>('GET', '/lessons/progress'),
   /** Send this browser's progress; the answer is it merged with what the account had. */
   saveLessonProgress: (progress: CourseProgress) => request<{ progress: unknown }>('PUT', '/lessons/progress', { body: { progress } }),
+
+  /** Whether the lessons offer "Ask the tutor" here, and how many questions this account has left today. */
+  tutorStatus: () => request<TutorStatus>('GET', '/tutor'),
+  /** One question about one step of a lesson. An error carries `left` in its data when the server knows it. */
+  askTutor: (body: TutorAsk) => request<TutorReply>('POST', '/tutor', { body }),
+  /** Whether this site has the assistant, and how many messages this account has left today. */
+  assistantStatus: () => request<AssistantStatus>('GET', '/assistant'),
+  /** One message to the assistant, with the notebook's cells as they stand. */
+  askAssistant: (body: AssistantAsk) => request<AssistantReply>('POST', '/assistant', { body }),
 
   courses: () => request<{ teaching: TeachingCourse[]; enrolled: EnrolledCourse[] }>('GET', '/courses'),
   createCourse: (body: { name: string; term: string; description: string }) => request<{ id: string }>('POST', '/courses', { body }),

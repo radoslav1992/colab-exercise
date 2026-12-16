@@ -33,6 +33,7 @@ describe('addresses of the views', () => {
     { view: 'assignment', id: ID },
     { view: 'starter', id: ID },
     { view: 'submission', assignment: ID, student: OTHER },
+    { view: 'assistant' },
     { view: 'account' },
     { view: 'privacy' },
     { view: 'reset' },
@@ -190,7 +191,8 @@ describe('the doodles', () => {
       expect(svg, file).not.toMatch(/\d\.\d{2,}/)
       expect(svg.length, file).toBeLessThan(6_000)
     }
-    expect(total).toBeLessThan(45_000)
+    // 39 drawings, one for each track among them.
+    expect(total).toBeLessThan(60_000)
   })
 })
 
@@ -296,6 +298,9 @@ describe('wrangler.jsonc', () => {
     expect(config.send_email).toBeUndefined()
     expect(readFileSync('wrangler.jsonc', 'utf8')).toContain('// "send_email"')
     expect(config.vars).toEqual({ CONTROLLER_NAME: '', CONTROLLER_CONTACT: '' })
+    // The tutor and the assistant are set in the dashboard, so a deploy keeps those settings.
+    expect(config.ai).toEqual({ binding: 'AI' })
+    expect(config.keep_vars).toBe(true)
     // Previews get no bindings: no database, so no accounts.
     expect(Object.keys(config.previews)).toEqual(['observability'])
   })

@@ -31,6 +31,13 @@
   // Once a day: delete expired sessions, password reset links and rate-limit rows
   // (worker/index.ts, server/sweep.ts). The privacy page says they are gone within a day.
   "triggers": { "crons": ["17 3 * * *"] },
+  // The lesson tutor and the teachers' assistant ask an AI model (server/tutorModel.ts). This
+  // binding reaches Cloudflare's AI Gateway; nothing is asked until a gateway is named below,
+  // so with the settings as they are, both stay off and the lessons show hints only.
+  "ai": { "binding": "AI" },
+  // Settings made in the Cloudflare dashboard (Workers > colab-exercise > Settings) are kept on
+  // deploy instead of being replaced by the "vars" below.
+  "keep_vars": true,
   "vars": {
     // PLACEHOLDERS, to be filled in by the owner before students are invited: who is responsible
     // for the data (the data controller) and how to reach them. The privacy page shows a clearly
@@ -41,6 +48,14 @@
     // With the email binding below, also set:
     // "APP_URL": "https://<the site's address>",      used in the links inside emails
     // "MAIL_FROM": "no-reply@<your sending domain>"   the sender of password reset emails
+    //
+    // The tutor and the assistant, set in the dashboard (never here: a key is a secret):
+    // "TUTOR_GATEWAY": "default"       the AI Gateway to ask through (it holds the credentials);
+    //                                  or instead a secret ANTHROPIC_API_KEY (`wrangler secret put`)
+    // "TUTOR_MODEL": "claude-opus-5-5" the tutor's model; ASSISTANT_MODEL likewise
+    // "TUTOR_PER_VISITOR": "5"         questions per account a day; TUTOR_PER_DAY for everyone
+    // "ASSISTANT": "on"                switches the assistant on for teachers
+    // "ASSISTANT_PER_USER": "10"       messages per teacher a day; ASSISTANT_PER_DAY for everyone
   },
   // Password reset emails (Cloudflare Email Service). Commented out because it needs a domain
   // that is set up for Email Sending in this Cloudflare account (and the Workers Paid plan), and

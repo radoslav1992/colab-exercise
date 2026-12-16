@@ -1666,6 +1666,108 @@ mark.placeholder {
   transition: width 0.4s ease;
 }
 
+/* Filters: a word, a level, and whether to show finished lessons. */
+.learn-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 28px;
+}
+
+.learn-search {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.learn-search-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.seg-button {
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: none;
+  color: var(--muted);
+  font: 550 14px/1 var(--sans);
+  cursor: pointer;
+}
+
+.seg-button:first-child {
+  border-left: 0;
+}
+
+.seg-button.is-on {
+  background: var(--surface-2);
+  color: inherit;
+}
+
+.learn-hide-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+/* Every track, to jump to it. */
+.track-jump ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.track-jump a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface);
+  color: inherit;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.track-jump a:hover {
+  border-color: var(--muted);
+}
+
+.track-jump small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.learn-track {
+  scroll-margin-top: 80px;
+}
+
+.page .learn-none {
+  margin: 36px 0 0;
+  color: var(--muted);
+}
+
 .learn-track {
   margin-top: 36px;
 }
@@ -2236,5 +2338,288 @@ mark.placeholder {
 @media (prefers-reduced-motion: reduce) {
   .lesson-card {
     transition: none;
+  }
+}
+
+/* --- "Ask the tutor" on a step of a lesson ------------------------------------------------------ */
+
+.step-tutor {
+  margin: 12px 0 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.step-tutor[hidden],
+.step-tutor-form[hidden] {
+  display: none;
+}
+
+.page .step-tutor-title {
+  margin: 0 0 2px;
+  font-family: 'Caveat', cursive;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.page .step-tutor-note {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.step-tutor-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.step-tutor-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.step-tutor-replies:empty {
+  display: none;
+}
+
+.step-tutor-reply {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  line-height: 1.55;
+}
+
+.page .step-tutor-reply.is-error {
+  margin: 12px 0 0;
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.page .step-tutor-question {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.step-tutor-answer > :first-child {
+  margin-top: 0;
+}
+
+.step-tutor-answer > :last-child {
+  margin-bottom: 0;
+}
+
+/* --- The assistant: the notebook with a conversation beside it ---------------------------------- */
+
+.assistant-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  align-items: start;
+}
+
+.assistant-notebook {
+  min-width: 0;
+}
+
+.assistant-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 100vh;
+  padding: 14px 16px 16px;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.assistant-title {
+  margin: 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.assistant-note,
+.assistant-hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.assistant-note.is-error {
+  color: var(--error);
+}
+
+.assistant-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  max-height: 46vh;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.assistant-suggestions {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-suggestion {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.assistant-suggestion:hover {
+  border-color: var(--accent);
+}
+
+.assistant-message {
+  max-width: 94%;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.assistant-message p {
+  margin: 0;
+}
+
+.assistant-message.is-user {
+  align-self: flex-end;
+  border-color: transparent;
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+
+.assistant-message.is-error {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.assistant-message.is-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.assistant-words > :first-child {
+  margin-top: 0;
+}
+
+.assistant-words > :last-child {
+  margin-bottom: 0;
+}
+
+.assistant-message .assistant-meta {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.assistant-form[hidden] {
+  display: none;
+}
+
+.assistant-input {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.assistant-form-buttons {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.assistant-assign {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.assistant-assign-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.assistant-assign-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.assistant-assign-form {
+  margin-top: 10px;
+}
+
+@media (max-width: 980px) {
+  /* No room for two columns: the conversation comes first, the notebook under it. */
+  .assistant-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .assistant-side {
+    position: static;
+    order: -1;
+    max-height: none;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .assistant-log {
+    max-height: 40vh;
   }
 }

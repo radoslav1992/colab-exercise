@@ -22,6 +22,7 @@ import { NotebookView, type View } from './views/notebook.ts'
 import { errorContent, Page } from './views/page.ts'
 import { ReviewView } from './views/review.ts'
 import { AccountView, loadingView, notFoundView, privacyView, resetView, signInView } from './views/simple.ts'
+import { AssistantView } from './views/assistant.ts'
 import { StarterView } from './views/starter.ts'
 import { WorkView } from './views/work.ts'
 
@@ -57,6 +58,9 @@ export class App {
   private viewKey = ''
   private route: Route = { view: 'playground' }
   private sessionReady = false
+  private assistantOn = false
+  /** The account the assistant was last asked about. */
+  private assistantAsked: string | null = null
   private ticket = 0
   private navigated = false
 
@@ -116,6 +120,10 @@ export class App {
     // The lessons and the playground need no account; a teacher's and a student's courses do.
     this.nav.replaceChildren(item({ view: 'learn' }, 'Learn', current === 'learn' || current === 'lesson'))
     if (user) this.nav.append(item({ view: 'courses' }, 'My courses', ['courses', 'course', 'assignment', 'starter', 'submission'].includes(current)))
+    // The assistant builds notebooks and assignments, which is a teacher's work, and the link shows only
+    // where the deployment has it switched on. Anybody who is signed in can open its address.
+    if (user?.role === 'teacher') this.checkAssistant(user.id)
+    if (user && ((user.role === 'teacher' && this.assistantOn) || current === 'assistant')) this.nav.append(item({ view: 'assistant' }, 'Assistant', current === 'assistant'))
     this.nav.append(item({ view: 'playground' }, 'Playground', current === 'playground'))
     this.tools.replaceChildren()
     if (user) {
@@ -130,6 +138,21 @@ export class App {
       this.tools.append(signIn)
     }
     this.tools.append(this.themeButton)
+  }
+
+  /** Ask the server once per account whether the assistant is switched on, then redraw the header. */
+  private checkAssistant(userId: string): void {
+    if (this.assistantAsked === userId) return
+    this.assistantAsked = userId
+    this.assistantOn = false
+    api.assistantStatus().then(
+      (status) => {
+        if (this.assistantAsked !== userId || !status.enabled) return
+        this.assistantOn = true
+        this.renderHeader()
+      },
+      () => {},
+    )
   }
 
   // --- Views ------------------------------------------------------------------------------------
@@ -170,7 +193,7 @@ export class App {
         break
       case 'lesson':
         key = `lesson:${route.slug}`
-        make = async () => new (await learnPages()).LessonView(route.slug)
+        make = async () => (await learnPages()).LessonView.open(route.slug)
         break
       case 'courses':
         ;[key, make] = needsAccount('courses', (u) => new CoursesView(u))
@@ -206,6 +229,18 @@ export class App {
         break
       case 'submission':
         ;[key, make] = needsAccount(`submission:${route.assignment}:${route.student}`, async () => new ReviewView(await api.submission(route.assignment, route.student)))
+        break
+      case 'assistant':
+        ;[key, make] = needsAccount('assistant', async (u) => {
+          const view = new AssistantView(u)
+          try {
+            await view.start()
+          } catch (err) {
+            view.destroy()
+            throw err
+          }
+          return view
+        })
         break
       case 'account':
         ;[key, make] = needsAccount('account', (u) => new AccountView(u))

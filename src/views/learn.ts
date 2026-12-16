@@ -7,13 +7,10 @@
  * continue at the top, then each track with its drawing and its own progress, and the lessons as
  * cards.
  */
-import attentionArt from '../doodles/attention.svg?raw'
-import languageModelArt from '../doodles/language-model.svg?raw'
-import sparkleArt from '../doodles/sparkle.svg?raw'
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { LESSONS, TRACKS, findLesson } from '../learn/content.ts'
 import { getProgress, getSyncState, onProgress } from '../learn/store.ts'
-import type { Lesson } from '../learn/types.ts'
+import type { LessonInfo, Level } from '../learn/types.ts'
 import { link } from '../router.ts'
 import { openAuthDialog } from '../ui/auth.ts'
 import { el } from '../ui/dom.ts'
@@ -23,13 +20,20 @@ import type { View } from './notebook.ts'
 type LessonState = 'done' | 'started' | 'new'
 
 /** The drawing of each track, by the name in src/learn/tracks.ts. */
-const ART: Record<string, string> = { 'language-model': languageModelArt, sparkle: sparkleArt, attention: attentionArt }
+const ART = Object.fromEntries(
+  Object.entries(import.meta.glob('../doodles/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>).map(([path, svg]) => [
+    path.slice(path.lastIndexOf('/') + 1, -'.svg'.length),
+    svg,
+  ]),
+)
 
-function stateOf(lesson: Lesson): { state: LessonState; steps: number } {
+const LEVELS: Array<Level | 'All'> = ['All', 'Beginner', 'Intermediate', 'Advanced']
+
+function stateOf(lesson: LessonInfo): { state: LessonState; steps: number } {
   const progress = getProgress().lessons[lesson.slug]
   // A lesson that was finished once stays done, also while it is being done again.
   if (progress?.completedAt) return { state: 'done', steps: lesson.steps.length }
-  const steps = progress ? lesson.steps.filter((step) => progress.steps.includes(step.id)).length : 0
+  const steps = progress ? lesson.steps.filter((step) => progress.steps.includes(step)).length : 0
   // Only a finished step starts a lesson: having looked at it does not.
   return { state: steps > 0 ? 'started' : 'new', steps }
 }
@@ -70,10 +74,42 @@ function bar(share: number): HTMLElement {
 export class LearnView implements View {
   readonly root = el('main', { class: 'page learn-page' })
   private readonly stops: Array<() => void>
+  private readonly heroEl = el('header', { class: 'learn-hero' })
+  private readonly jumpEl = el('nav', { class: 'track-jump', ariaLabel: 'Tracks' })
+  private readonly tracksEl = el('div', { class: 'learn-tracks' })
+  private readonly noteEl = el('div')
+  private readonly searchInput = el('input', { type: 'search', class: 'learn-search-input', placeholder: 'Filter by topic, e.g. agents, NumPy, attention', autocomplete: 'off' })
+  private readonly levelButtons: HTMLButtonElement[]
+  private readonly hideDoneBox = el('input', { type: 'checkbox' })
+  private level: Level | 'All' = 'All'
 
   constructor() {
     this.root.id = 'main'
     document.title = 'Learn · Notebook Lab'
+    this.levelButtons = LEVELS.map((level) => {
+      const choice = el('button', { type: 'button', class: 'seg-button' }, [level])
+      choice.addEventListener('click', () => {
+        this.level = level
+        this.draw()
+      })
+      return choice
+    })
+    this.searchInput.setAttribute('aria-label', 'Filter lessons')
+    this.searchInput.addEventListener('input', () => this.draw())
+    this.hideDoneBox.addEventListener('change', () => this.draw())
+    const filters = el('div', { class: 'learn-filters', role: 'search' }, [
+      el('label', { class: 'learn-search' }, [this.searchInput]),
+      el('div', { class: 'seg', role: 'group', ariaLabel: 'Level' }, this.levelButtons),
+      el('label', { class: 'learn-hide-done' }, [this.hideDoneBox, ' Hide finished lessons']),
+    ])
+    this.root.append(
+      this.heroEl,
+      filters,
+      this.jumpEl,
+      this.tracksEl,
+      this.noteEl,
+      el('p', { class: 'learn-more' }, ['Want the long version, with real models on your own graphics card? The ', link({ view: 'playground' }, 'playground'), ' has six full notebooks.']),
+    )
     this.draw()
     // Progress can arrive from the account, and whether this site has accounts is known a moment after the page opens.
     this.stops = [onProgress(() => this.draw()), onSessionChange(() => this.draw())]
@@ -81,7 +117,7 @@ export class LearnView implements View {
 
   private draw(): void {
     const states = new Map(LESSONS.map((lesson) => [lesson.slug, stateOf(lesson)]))
-    const stateFor = (lesson: Lesson) => states.get(lesson.slug)!
+    const stateFor = (lesson: LessonInfo) => states.get(lesson.slug)!
     const done = LESSONS.filter((lesson) => stateFor(lesson).state === 'done').length
     const next = LESSONS.find((lesson) => stateFor(lesson).state !== 'done')
     const begun = LESSONS.some((lesson) => stateFor(lesson).state !== 'new')
@@ -97,20 +133,52 @@ export class LearnView implements View {
     ])
 
     const intro = el('div', { class: 'learn-hero-text' }, [
-      el('h1', {}, ['Learn how AI works by building it']),
+      el('h1', {}, ['Learn Python and AI by building it']),
       el('p', { class: 'learn-lead' }, [
-        `${TRACKS.length} tracks and ${LESSONS.length} bite-sized lessons in real Python that runs in your browser. Go in order or jump to whatever you need today. Every step is checked as you go, with hints when you are stuck.`,
+        `${TRACKS.length} tracks and ${LESSONS.length} bite-sized lessons in real Python that runs in your browser: from your very first line of code, through NumPy, neural networks and transformers, to building your own AI agents. Go in order or jump to whatever you need today. Every step is checked as you go, with hints when you are stuck.`,
       ]),
     ])
     // The other half of the site, for whoever teaches. It needs accounts.
     if (accountsAvailable()) {
       const teachers = el('a', { href: '/#teachers' }, ['For teachers'])
-      intro.append(el('p', { class: 'learn-teachers' }, ['Teaching a class? ', teachers, ': set notebooks as assignments, and see and grade what your students hand in.']))
+      intro.append(el('p', { class: 'learn-teachers' }, ['Teaching a class? ', teachers, ': set notebooks as assignments, build them with the assistant, and see and grade what your students hand in.']))
     }
+    this.heroEl.replaceChildren(intro, summary)
 
-    const tracks = TRACKS.map((track) => {
+    for (const [i, choice] of this.levelButtons.entries()) {
+      const on = LEVELS[i] === this.level
+      choice.classList.toggle('is-on', on)
+      choice.setAttribute('aria-pressed', String(on))
+    }
+    const query = this.searchInput.value.trim().toLowerCase()
+    const hideDone = this.hideDoneBox.checked
+    const filtering = query !== '' || this.level !== 'All' || hideDone
+    const matches = (lesson: LessonInfo) =>
+      (this.level === 'All' || lesson.level === this.level) &&
+      (!hideDone || stateFor(lesson).state !== 'done') &&
+      (!query || `${lesson.title} ${lesson.summary} ${lesson.concepts.join(' ')}`.toLowerCase().includes(query))
+
+    // Every track, for jumping to it, while nothing is filtered.
+    this.jumpEl.hidden = filtering
+    this.jumpEl.replaceChildren(
+      el(
+        'ol',
+        {},
+        TRACKS.map((track) => {
+          const lessons = track.lessons.flatMap((slug) => findLesson(slug) ?? [])
+          const doneHere = lessons.filter((lesson) => stateFor(lesson).state === 'done').length
+          return el('li', {}, [
+            el('a', { href: `#track-${track.id}` }, [el('span', {}, [track.title]), el('small', {}, [`${doneHere}/${lessons.length}`])]),
+          ])
+        }),
+      ),
+    )
+
+    const tracks = TRACKS.flatMap((track) => {
       const lessons = track.lessons.flatMap((slug) => findLesson(slug) ?? [])
-      const items = lessons.map((lesson) => {
+      const shown = lessons.filter(matches)
+      if (!shown.length) return []
+      const items = shown.map((lesson) => {
         const { state, steps } = stateFor(lesson)
         const status =
           state === 'done'
@@ -147,16 +215,12 @@ export class LearnView implements View {
         ]),
         el('ol', { class: 'lesson-grid' }, items),
       ])
+      section.id = `track-${track.id}`
       section.dataset.track = track.id
-      return section
+      return [section]
     })
-
-    this.root.replaceChildren(
-      el('header', { class: 'learn-hero' }, [intro, summary]),
-      ...tracks,
-      this.saveNote(),
-      el('p', { class: 'learn-more' }, ['Want the long version, with real models on your own graphics card? The ', link({ view: 'playground' }, 'playground'), ' has six full notebooks.']),
-    )
+    this.tracksEl.replaceChildren(...(tracks.length ? tracks : [el('p', { class: 'learn-none' }, ['No lessons match. Try another word or level.'])]))
+    this.noteEl.replaceChildren(this.saveNote())
   }
 
   /** Where the progress is saved, in one line. */

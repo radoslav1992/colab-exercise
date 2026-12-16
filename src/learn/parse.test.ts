@@ -159,10 +159,10 @@ describe('the lessons of the course', () => {
         expect(step.solution, where).not.toMatch(/(?<![\w.])\.\.\.(?![\w.])/)
         expect(step.starter, where).not.toBe(step.solution)
         expect(step.hints.length, where).toBeGreaterThanOrEqual(2)
-        // Every assert of a check tells the learner what to change.
+        // Every assert of a check tells the learner what to change (an f-string may put a value in it).
         const asserts = step.check.split('\n').filter((line) => /^\s*assert\b/.test(line))
         expect(asserts.length, where).toBeGreaterThan(0)
-        for (const line of asserts) expect(line, where).toMatch(/, "(?:[^"\\]|\\.){15,}"\s*$/)
+        for (const line of asserts) expect(line, where).toMatch(/, f?"(?:[^"\\]|\\.){15,}"\s*$/)
       }
     }
   })

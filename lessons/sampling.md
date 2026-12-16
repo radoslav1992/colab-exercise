@@ -206,4 +206,4 @@ Three ways to choose the next word from the same probabilities:
 
 That completes a language model's last stage: scores, the softmax with a temperature, and a draw. The loop from the counting lesson does the rest: add the chosen word to the text, and ask again.
 
-What is still missing is where the scores come from. That starts with turning words into vectors.
+What is still missing is where the scores come from. The next track looks at how text is cut into tokens in the first place, and the one after it turns tokens into vectors.

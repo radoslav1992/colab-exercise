@@ -23,10 +23,13 @@ import {
   type Role,
   type StudentStatus,
 } from '../shared/limits.ts'
+import type { AssistantReply, AssistantStatus } from '../shared/assistant.ts'
 import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
+import { TUTOR_LIMITS, TUTOR_PER_DAY, TUTOR_PER_VISITOR, type TutorReply, type TutorStatus } from '../shared/tutor.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { ASSIGNMENT_COLUMNS, type AssignmentRow, type CourseRow, type SqlDb, type UserRow } from './sql.ts'
+import type { LessonSource, TutorModel } from './tutor.ts'
 
 export const SESSION_COOKIE = 'notebook_lab_session'
 export const SESSION_DAYS = 30
@@ -49,6 +52,27 @@ export interface OutgoingEmail {
   html: string
 }
 
+/** The lesson tutor: how to ask its model, and how many questions it answers. Without it, the tutor is off. */
+export interface TutorOptions {
+  ask: TutorModel
+  /** The model's name, for the log. */
+  model: string
+  /** Questions an account may ask in a day (default: TUTOR_PER_VISITOR). */
+  perVisitor?: number
+  /** Questions answered in a day for everyone together (default: TUTOR_PER_DAY). */
+  perDay?: number
+}
+
+/** The teacher's assistant: how to ask its model, and how many messages it answers. Without it, the assistant is off. */
+export interface AssistantOptions {
+  ask: TutorModel
+  model: string
+  /** Messages an account may send in a day. */
+  perUser: number
+  /** Messages answered in a day for everyone together. */
+  perDay: number
+}
+
 export interface ApiOptions {
   /** A Cloudflare D1 database, or the SQLite adapter from server/db.ts. */
   db: SqlDb
@@ -64,6 +88,12 @@ export interface ApiOptions {
   /** Who is responsible for the data, for the privacy page and for "forgot password" without email. Never invented. */
   controllerName?: string
   controllerContact?: string
+  /** "Ask the tutor" in the lessons (server/tutor.ts). It also needs `lessons`. */
+  tutor?: TutorOptions
+  /** Finds a lesson by its slug, so that the tutor is told about the step by the server and not by the caller. */
+  lessons?: LessonSource
+  /** The assistant at /assistant (server/assistant.ts). */
+  assistant?: AssistantOptions
 }
 
 export interface PublicUser {
@@ -1264,6 +1294,135 @@ export function createApi(opts: ApiOptions) {
       : null
     if (!saved) return notFound(c, 'That submission')
     return c.json({ grade, feedback, gradedAt })
+  })
+
+  // --- The lesson tutor (server/tutor.ts) -----------------------------------------------------------
+
+  const tutor = opts.tutor && opts.lessons ? opts.tutor : undefined
+  const findLesson = opts.lessons
+  const tutorPerVisitor = tutor?.perVisitor ?? TUTOR_PER_VISITOR
+  const tutorPerDay = tutor?.perDay ?? TUTOR_PER_DAY
+  /** Everyone's questions in the day, counted like any other limit. */
+  const TUTOR_ALL = 'tutor:all'
+  // The tutor is for people with an account, and an account has its own allowance wherever it signs in.
+  const tutorLeft = async (userId: string) => Math.max(0, tutorPerVisitor - (await limiter.used(`tutor:u:${userId}`)))
+
+  // Whether lessons should offer the tutor, and how many questions this account has left today.
+  app.get('/tutor', async (c) => {
+    const user = c.get('user')
+    const status: TutorStatus = tutor
+      ? { enabled: true, signedIn: Boolean(user), limit: tutorPerVisitor, left: user ? await tutorLeft(user.id) : 0 }
+      : { enabled: false, signedIn: Boolean(user), limit: 0, left: 0 }
+    return c.json(status)
+  })
+
+  // One question about one step. The lesson, the step and its answer are looked up here, so all a
+  // caller can add is their own code, its output and a short question: this cannot be used as a
+  // general way to reach the model. Nothing about the question is stored, only that one was answered.
+  app.post('/tutor', smallBody, async (c) => {
+    if (!tutor || !findLesson) return c.json({ error: 'The tutor is not available here.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to ask the tutor.')
+    const { readTutorAsk, tutorPrompt, tutorReply, tutorStep } = await import('./tutor.ts')
+    const ask = readTutorAsk(await readJson(c))
+    const lesson = ask && (await findLesson(ask.lesson))
+    const found = ask && lesson ? tutorStep(lesson, ask.step) : null
+    if (!ask || !lesson || !found) return fail(c, 400, 'That question could not be read. Reload the page and try again.')
+
+    const key = `tutor:u:${user.id}`
+    const usedUp = () => fail(c, 429, `You have asked your ${tutorPerVisitor} questions for today. The tutor is back tomorrow, and the hints still work.`, { left: 0 })
+    if (!(await limiter.hit(key, tutorPerVisitor, DAY_MS))) return usedUp()
+    const counted = [key]
+    const giveBack = async () => {
+      for (const k of counted) await limiter.refund(k)
+    }
+    counted.push(TUTOR_ALL)
+    if (!(await limiter.hit(TUTOR_ALL, tutorPerDay, DAY_MS))) {
+      await giveBack()
+      return fail(c, 429, 'The tutor has answered all the questions it can today. It is back tomorrow, and the hints still work.', { left: await tutorLeft(user.id) })
+    }
+    // Accounts are free to make, so one address cannot multiply its allowance without end.
+    const accounts = `tutor-accounts:${clientIp(c)}`
+    counted.push(accounts)
+    if (!(await limiter.hit(accounts, tutorPerVisitor * 10, DAY_MS))) {
+      await giveBack()
+      return fail(c, 429, 'Too many questions have come from this network today. The tutor is back tomorrow, and the hints still work.', { left: await tutorLeft(user.id) })
+    }
+
+    try {
+      const answer = await tutor.ask(tutorPrompt(lesson, found.step, found.number, ask))
+      const reply: TutorReply = {
+        answer: 'declined' in answer ? 'The tutor cannot help with that one. Ask about this step, or open a hint.' : tutorReply(answer.text.slice(0, TUTOR_LIMITS.reply)),
+        left: await tutorLeft(user.id),
+      }
+      return c.json(reply)
+    } catch (err) {
+      // The question was counted before it was asked, so that many at once cannot slip past the limit. It was not answered: give it back.
+      await giveBack()
+      console.error('The tutor could not answer:', err)
+      return c.json({ error: 'The tutor could not answer just now. Try again in a minute.', left: await tutorLeft(user.id) }, 502)
+    }
+  })
+
+  // --- The teacher's assistant (server/assistant.ts) ------------------------------------------------
+
+  const assistant = opts.assistant
+  const ASSISTANT_ALL = 'assistant:all'
+  const assistantLeft = async (userId: string) => Math.max(0, (assistant?.perUser ?? 0) - (await limiter.used(`assistant:u:${userId}`)))
+  // A message carries the notebook's cells, which are capped by their count and their length (shared/assistant.ts).
+  const assistantBody = bodyLimit({ maxSize: 1024 * 1024, onError: (c) => fail(c, 413, 'That notebook is too large for the assistant.') })
+
+  // Whether this server has the assistant, and how many messages this account has left today.
+  app.get('/assistant', async (c) => {
+    const user = c.get('user')
+    const status: AssistantStatus = assistant
+      ? { enabled: true, signedIn: Boolean(user), limit: assistant.perUser, left: user ? await assistantLeft(user.id) : 0 }
+      : { enabled: false, signedIn: Boolean(user), limit: 0, left: 0 }
+    return c.json(status)
+  })
+
+  // One message to the assistant, with the notebook as it stands. The reply is words and a list
+  // of edits, which are checked here and made by the page. Accounts only: each message costs real
+  // money, and an account is what its daily allowance hangs on. Neither the notebook nor the
+  // conversation is stored, only that a message was answered.
+  app.post('/assistant', assistantBody, async (c) => {
+    if (!assistant) return c.json({ error: 'The assistant is not available here.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to use the assistant.')
+    const { assistantPrompt, assistantReply, readAssistantAsk } = await import('./assistant.ts')
+    const ask = readAssistantAsk(await readJson(c))
+    if (!ask) return fail(c, 400, 'That message could not be read. It may be too long, or the notebook too large.')
+
+    const key = `assistant:u:${user.id}`
+    if (!(await limiter.hit(key, assistant.perUser, DAY_MS))) {
+      return fail(c, 429, `You have sent your ${assistant.perUser} messages for today. The assistant is back tomorrow.`, { left: 0 })
+    }
+    const counted = [key]
+    const giveBack = async () => {
+      for (const k of counted) await limiter.refund(k)
+    }
+    const full = async (error: string) => {
+      await giveBack()
+      return fail(c, 429, error, { left: await assistantLeft(user.id) })
+    }
+    counted.push(ASSISTANT_ALL)
+    if (!(await limiter.hit(ASSISTANT_ALL, assistant.perDay, DAY_MS))) return full('The assistant has answered all the messages it can today. It is back tomorrow.')
+    // Accounts are free to make, so one address cannot multiply its allowance without end.
+    const accounts = `assistant-accounts:${clientIp(c)}`
+    counted.push(accounts)
+    if (!(await limiter.hit(accounts, assistant.perUser * 5, DAY_MS))) return full('Too many messages have come from this network today. The assistant is back tomorrow.')
+
+    try {
+      const answer = await assistant.ask(assistantPrompt(ask))
+      const read = 'declined' in answer ? { say: 'I cannot help with that one. Ask me to build or change something in the notebook.', edits: [], assignment: undefined } : assistantReply(answer.text)
+      const reply: AssistantReply = { say: read.say, edits: read.edits, ...(read.assignment && { assignment: read.assignment }), left: await assistantLeft(user.id) }
+      return c.json(reply)
+    } catch (err) {
+      // The message was counted before it was sent, so that many at once cannot slip past the limits. It was not answered: give it back.
+      await giveBack()
+      console.error('The assistant could not answer:', err)
+      return c.json({ error: 'The assistant could not answer just now. Try again in a minute.', left: await assistantLeft(user.id) }, 502)
+    }
   })
 
   return app
