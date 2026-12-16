@@ -169,10 +169,39 @@ interface CourseBase {
   archived: boolean
 }
 
+/** A course this account's email address is invited to and has not joined. */
+export interface InvitedCourse {
+  id: string
+  name: string
+  term: string
+  teacher: string
+}
+
+/** An address a teacher invited that has not joined. `sentAt`: when this site last sent it the invitation email, if it did. */
+export interface Invitation {
+  id: string
+  email: string
+  invitedAt: number
+  sentAt: number | null
+}
+
+/** What happened to one address a teacher invited. */
+export interface InviteResult {
+  email: string
+  /** `again`: it was invited before (the email went out again). `joined`: already in the course. `full`: the course has no place left. */
+  outcome: 'invited' | 'again' | 'joined' | 'invalid' | 'yourself' | 'full'
+  emailed: boolean
+  /** Why no email went out: the site sends none, a daily limit, or the mail service refused. */
+  reason?: 'off' | 'limit' | 'failed'
+}
+
 export interface TeacherCourseView {
   role: 'teacher'
   course: CourseBase & { joinCode: string; joinOpen: boolean }
   roster: Array<{ id: string; name: string; email: string; joinedAt: number }>
+  invitations: Invitation[]
+  /** Whether this site sends invitation emails itself. */
+  emailOn: boolean
   assignments: Array<{ id: string; title: string; state: AssignmentState; dueAt: number | null; points: number | null; gradesReleased: boolean; submitted: number; graded: number }>
 }
 
@@ -192,7 +221,13 @@ export interface StudentCourseView {
   }>
 }
 
-export type CourseView = TeacherCourseView | StudentCourseView
+/** What somebody who is invited and has not joined sees of a course. */
+export interface InvitedCourseView {
+  role: 'invited'
+  course: CourseBase & { teacher: string }
+}
+
+export type CourseView = TeacherCourseView | StudentCourseView | InvitedCourseView
 
 export interface Assignment {
   id: string
@@ -322,7 +357,7 @@ export const api = {
   /** One message to the assistant, with the notebook's cells as they stand. */
   askAssistant: (body: AssistantAsk) => request<AssistantReply>('POST', '/assistant', { body }),
 
-  courses: () => request<{ teaching: TeachingCourse[]; enrolled: EnrolledCourse[] }>('GET', '/courses'),
+  courses: () => request<{ invited: InvitedCourse[]; teaching: TeachingCourse[]; enrolled: EnrolledCourse[] }>('GET', '/courses'),
   createCourse: (body: { name: string; term: string; description: string }) => request<{ id: string }>('POST', '/courses', { body }),
   joinCourse: (code: string) => request<{ id: string; already: boolean }>('POST', '/courses/join', { body: { code } }),
   course: (id: string) => request<CourseView>('GET', `/courses/${seg(id)}`),
@@ -332,6 +367,11 @@ export const api = {
   deleteCourse: (id: string) => request<{ ok: true }>('DELETE', `/courses/${seg(id)}`),
   removeStudent: (courseId: string, userId: string) => request<{ ok: true }>('DELETE', `/courses/${seg(courseId)}/students/${seg(userId)}`),
   leaveCourse: (id: string) => request<{ ok: true }>('POST', `/courses/${seg(id)}/leave`),
+  /** Invite addresses to a course (at most INVITE_LIMITS.perRequest at a time), or send their invitation again. */
+  invite: (courseId: string, emails: string[]) => request<{ results: InviteResult[]; emailOn: boolean }>('POST', `/courses/${seg(courseId)}/invitations`, { body: { emails } }),
+  withdrawInvitation: (courseId: string, invitationId: string) => request<{ ok: true }>('DELETE', `/courses/${seg(courseId)}/invitations/${seg(invitationId)}`),
+  acceptInvitation: (courseId: string) => request<{ id: string }>('POST', `/courses/${seg(courseId)}/accept`),
+  declineInvitation: (courseId: string) => request<{ ok: true }>('POST', `/courses/${seg(courseId)}/decline`),
 
   createAssignment: (courseId: string, body: AssignmentFields) => request<{ id: string; starterVersion: number }>('POST', `/courses/${seg(courseId)}/assignments`, { body }),
   assignment: (id: string) => request<AssignmentView>('GET', `/assignments/${seg(id)}`),

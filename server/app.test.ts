@@ -3,7 +3,7 @@
  * above all, who may read and change what.
  */
 import { describe, expect, it } from 'vitest'
-import { isJoinCode, JOIN_CODE_ALPHABET, LIMITS, MAX_NOTEBOOK_BYTES, SESSION_HEADER } from '../shared/limits.ts'
+import { INVITE_LIMITS, isJoinCode, JOIN_CODE_ALPHABET, LIMITS, MAX_NOTEBOOK_BYTES, SESSION_HEADER } from '../shared/limits.ts'
 import { cleanFileName, createApi, ipKey, RESET_MINUTES, SESSION_COOKIE, SESSION_DAYS, type OutgoingEmail } from './app.ts'
 import { hashToken } from './crypto.ts'
 import { asSqlDb, openDb } from './db.ts'
@@ -20,7 +20,7 @@ interface Answer {
   headers: Headers
 }
 
-function world(options: { email?: boolean; wrapDb?: (db: SqlDb) => SqlDb } = {}) {
+function world(options: { email?: boolean; wrapDb?: (db: SqlDb) => SqlDb; refuseEmail?: (message: OutgoingEmail) => boolean } = {}) {
   const db = openDb(':memory:')
   const clock = { t: START }
   const net = { ip: '203.0.113.7' }
@@ -30,7 +30,13 @@ function world(options: { email?: boolean; wrapDb?: (db: SqlDb) => SqlDb } = {})
     secureCookies: false,
     clientIp: () => net.ip,
     now: () => clock.t,
-    sendEmail: options.email === false ? undefined : async (m) => void emails.push(m),
+    sendEmail:
+      options.email === false
+        ? undefined
+        : async (m) => {
+            if (options.refuseEmail?.(m)) throw new Error('The mail service refused the message.')
+            emails.push(m)
+          },
     controllerName: 'Test University',
     controllerContact: 'privacy@lab.test',
   })
@@ -169,6 +175,10 @@ describe('every answer', () => {
       ['DELETE', `/courses/${courseId}`],
       ['DELETE', `/courses/${courseId}/students/${student.id}`],
       ['POST', `/courses/${courseId}/leave`],
+      ['POST', `/courses/${courseId}/invitations`],
+      ['DELETE', `/courses/${courseId}/invitations/${courseId}`],
+      ['POST', `/courses/${courseId}/accept`],
+      ['POST', `/courses/${courseId}/decline`],
       ['POST', `/courses/${courseId}/assignments`],
       ['GET', `/assignments/${assignmentId}`],
       ['PATCH', `/assignments/${assignmentId}`],
@@ -374,7 +384,7 @@ describe('accounts', () => {
     await second.call('POST', `/assignments/${assignmentId}/submit`, { version: 1 })
     expect((await teacher.call('POST', '/auth/delete', { password: teacher.password })).status).toBe(200)
     expect([count('users'), count('courses'), count('assignments'), count('enrollments'), count('work'), count('submissions'), count('sessions')]).toEqual([1, 0, 0, 0, 0, 0, 1])
-    expect((await second.call('GET', '/courses')).body).toEqual({ teaching: [], enrolled: [] })
+    expect((await second.call('GET', '/courses')).body).toEqual({ invited: [], teaching: [], enrolled: [] })
   })
 
   it('emails a single-use reset link that signs every device out', async () => {
@@ -599,7 +609,7 @@ describe('courses', () => {
       }
       expect((await who.call('PUT', `/assignments/${assignmentId}/starter?version=2`, undefined, { raw: notebook('# hijacked') })).status).toBe(404)
       expect((await who.call('PUT', `/assignments/${assignmentId}/work?version=1`, undefined, { raw: notebook('# hijacked') })).status).toBe(404)
-      expect((await who.call('GET', '/courses')).body).toEqual({ teaching: [], enrolled: [] })
+      expect((await who.call('GET', '/courses')).body).toEqual({ invited: [], teaching: [], enrolled: [] })
     }
     // Ids that are not ids.
     expect((await other.call('GET', '/courses/..%2F..%2Fconfig')).status).toBe(404)
@@ -1174,5 +1184,295 @@ describe('helpers', () => {
     expect([count('sessions'), count('password_resets'), count('rate_limits') > 0]).toEqual([1, 1, true])
     await sweepExpired(asSqlDb(w.db), START + (SESSION_DAYS + 1) * 86_400_000)
     expect([count('sessions'), count('password_resets'), count('rate_limits'), count('users')]).toEqual([0, 0, 0, 1])
+  })
+})
+
+describe('invitations by email', () => {
+  /** A teacher with a course whose join code is switched off: only invited people get in. */
+  async function invitedOnly(w: World) {
+    const teacher = await w.person('Tess Teacher', 'teacher')
+    const courseId = (await teacher.call('POST', '/courses', { name: 'NLP 101', term: 'Autumn 2026' })).body.id as string
+    expect((await teacher.call('PATCH', `/courses/${courseId}`, { joinOpen: false })).status).toBe(200)
+    const invite = (emails: unknown) => teacher.call('POST', `/courses/${courseId}/invitations`, { emails })
+    const invitations = async () => (await teacher.call('GET', `/courses/${courseId}`)).body.invitations as Array<{ id: string; email: string; invitedAt: number; sentAt: number | null }>
+    return { teacher, courseId, invite, invitations }
+  }
+  const outcomes = (res: Answer) => Object.fromEntries((res.body.results as Array<{ email: string; outcome: string; emailed: boolean; reason?: string }>).map((r) => [r.email, [r.outcome, r.emailed, r.reason].filter((v) => v !== undefined)]))
+
+  it('invites addresses, emails each of them a link to the course, and says what happened to every address', async () => {
+    const w = world()
+    const { teacher, courseId, invite, invitations } = await invitedOnly(w)
+    const res = await invite(['Ada@Example.edu ', 'alan@example.edu', 'ada@example.edu', 'not an address', teacher.email, 42])
+    expect(res.status).toBe(201)
+    expect(res.body.emailOn).toBe(true)
+    expect(outcomes(res)).toEqual({
+      'ada@example.edu': ['invited', true],
+      'alan@example.edu': ['invited', true],
+      'not an address': ['invalid', false],
+      [teacher.email]: ['yourself', false],
+      '42': ['invalid', false],
+    })
+    expect(w.emails.map((m) => m.to).sort()).toEqual(['ada@example.edu', 'alan@example.edu'])
+    const mail = w.emails.find((m) => m.to === 'ada@example.edu')!
+    expect(mail.subject).toBe('Tess Teacher invites you to "NLP 101" on Notebook Lab')
+    expect(mail.replyTo).toBe(teacher.email)
+    expect(mail.fromName).toBe('Tess Teacher (Notebook Lab)')
+    const link = `http://${HOST}/course?id=${courseId}#invite=ada%40example.edu`
+    expect(mail.text).toContain(link)
+    expect(mail.html).toContain(`href="${link}"`)
+    expect(mail.text).toContain('this email address (ada@example.edu)')
+    expect((await invitations()).map((i) => [i.email, i.invitedAt, i.sentAt])).toEqual([
+      ['ada@example.edu', START, START],
+      ['alan@example.edu', START, START],
+    ])
+  })
+
+  it('lets exactly the account under an invited address see the course and join it, also with the join code off', async () => {
+    const w = world()
+    const { teacher, courseId, invite, invitations } = await invitedOnly(w)
+    const created = await teacher.call('POST', `/courses/${courseId}/assignments`, { title: 'Homework 1' })
+    const assignmentId = created.body.id as string
+    await teacher.call('PUT', `/assignments/${assignmentId}/starter?version=1`, undefined, { raw: notebook('# starter') })
+    await teacher.call('PATCH', `/assignments/${assignmentId}`, { state: 'published' })
+    await invite(['ada.student@lab.test'])
+
+    const stranger = await w.person('Sly Stranger')
+    expect((await stranger.call('GET', '/courses')).body.invited).toEqual([])
+    expect((await stranger.call('GET', `/courses/${courseId}`)).status).toBe(404)
+    expect((await stranger.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+    expect((await stranger.call('POST', `/courses/${courseId}/decline`)).status).toBe(404)
+
+    // The invited person signs up afterwards, with the invited address.
+    const ada = await w.person('Ada Student')
+    expect(ada.email).toBe('ada.student@lab.test')
+    expect((await ada.call('GET', '/courses')).body.invited).toEqual([{ id: courseId, name: 'NLP 101', term: 'Autumn 2026', teacher: 'Tess Teacher' }])
+    const before = await ada.call('GET', `/courses/${courseId}`)
+    expect(before.body).toEqual({ role: 'invited', course: { id: courseId, name: 'NLP 101', term: 'Autumn 2026', description: '', archived: false, teacher: 'Tess Teacher' } })
+    // Nothing inside the course before joining.
+    expect((await ada.call('GET', `/assignments/${assignmentId}`)).status).toBe(404)
+    expect((await ada.call('POST', `/assignments/${assignmentId}/work`)).status).toBe(404)
+
+    const accepted = await ada.call('POST', `/courses/${courseId}/accept`)
+    expect([accepted.status, accepted.body.id]).toEqual([201, courseId])
+    expect((await ada.call('GET', `/courses/${courseId}`)).body.role).toBe('student')
+    expect((await ada.call('GET', '/courses')).body.invited).toEqual([])
+    // Their own copy of the notebook.
+    const work = await ada.call('POST', `/assignments/${assignmentId}/work`)
+    expect([work.status, sourceOf(work.body.notebook)]).toEqual([201, '# starter'])
+    expect(await invitations()).toEqual([])
+    expect((await teacher.call('GET', `/courses/${courseId}`)).body.roster.map((r: any) => r.email)).toEqual([ada.email])
+    // An invitation is used up by joining.
+    expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+    // Inviting somebody who is in the course changes nothing and sends nothing.
+    w.emails.length = 0
+    expect(outcomes(await invite([ada.email]))).toEqual({ [ada.email]: ['joined', false] })
+    expect(w.emails).toEqual([])
+  })
+
+  it('a removed student stays out until invited again', async () => {
+    const w = world()
+    const { teacher, courseId, invite } = await invitedOnly(w)
+    const ada = await w.person('Ada Student')
+    await invite([ada.email])
+    await ada.call('POST', `/courses/${courseId}/accept`)
+    expect((await teacher.call('DELETE', `/courses/${courseId}/students/${ada.id}`)).status).toBe(200)
+    expect((await ada.call('GET', `/courses/${courseId}`)).status).toBe(404)
+    expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+    w.clock.t += HOUR
+    await invite([ada.email])
+    expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(201)
+  })
+
+  it('only the teacher of the course invites and withdraws; withdrawing and declining delete the invitation', async () => {
+    const w = world()
+    const { teacher, courseId, invite, invitations } = await invitedOnly(w)
+    const ada = await w.person('Ada Student')
+    const ben = await w.person('Ben Student')
+    await invite([ada.email, ben.email, 'cy@example.edu'])
+    await ada.call('POST', `/courses/${courseId}/accept`)
+    const other = await w.person('Olga Other', 'teacher')
+    const [benInvitation, cyInvitation] = await invitations()
+    expect([benInvitation.email, cyInvitation.email]).toEqual([ben.email, 'cy@example.edu'])
+
+    for (const who of [other, ben]) {
+      expect((await who.call('POST', `/courses/${courseId}/invitations`, { emails: ['x@example.edu'] })).status).toBe(404)
+      expect((await who.call('DELETE', `/courses/${courseId}/invitations/${cyInvitation.id}`)).status).toBe(404)
+    }
+    // A student of the course is not its teacher.
+    expect((await ada.call('POST', `/courses/${courseId}/invitations`, { emails: ['x@example.edu'] })).status).toBe(403)
+    expect((await ada.call('DELETE', `/courses/${courseId}/invitations/${cyInvitation.id}`)).status).toBe(403)
+    expect((await ada.call('GET', `/courses/${courseId}`)).body.invitations).toBeUndefined()
+    expect((await w.browser().call('POST', `/courses/${courseId}/invitations`, { emails: ['x@example.edu'] })).status).toBe(401)
+    expect((await w.browser().call('POST', `/courses/${courseId}/accept`)).status).toBe(401)
+
+    expect((await teacher.call('DELETE', `/courses/${courseId}/invitations/${benInvitation.id}`)).status).toBe(200)
+    expect((await teacher.call('DELETE', `/courses/${courseId}/invitations/${benInvitation.id}`)).status).toBe(404)
+    expect((await teacher.call('DELETE', `/courses/${courseId}/invitations/nonsense`)).status).toBe(404)
+    expect((await ben.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+    expect((await ben.call('GET', '/courses')).body.invited).toEqual([])
+
+    const cy = w.browser()
+    await cy.call('POST', '/auth/register', { email: 'cy@example.edu', password: 'cy password', name: 'Cy', role: 'student' })
+    expect((await cy.call('POST', `/courses/${courseId}/decline`)).status).toBe(200)
+    expect((await cy.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+    expect(await invitations()).toEqual([])
+  })
+
+  it('validates what is sent', async () => {
+    const w = world()
+    const { teacher, courseId, invite } = await invitedOnly(w)
+    for (const emails of [undefined, 'ada@example.edu', [], {}]) expect((await invite(emails)).status).toBe(400)
+    const many = Array.from({ length: INVITE_LIMITS.perRequest + 1 }, (_, i) => `s${i}@example.edu`)
+    expect((await invite(many)).status).toBe(400)
+    expect((await invite(many.slice(1))).status).toBe(201)
+    expect(w.emails.length).toBe(INVITE_LIMITS.perRequest)
+    // Only addresses: no email is sent for a request without one.
+    w.emails.length = 0
+    expect(outcomes(await invite([`${'x'.repeat(250)}@example.edu`, 'a b@example.edu']))).toEqual({ [`${'x'.repeat(250)}@example.edu`.slice(0, 254)]: ['invalid', false], 'a b@example.edu': ['invalid', false] })
+    expect(w.emails).toEqual([])
+    await teacher.call('PATCH', `/courses/${courseId}`, { archived: true })
+    expect((await invite(['late@example.edu'])).status).toBe(409)
+  })
+
+  it('sends the email again when an address is invited again, a few times a day at most', async () => {
+    const w = world()
+    const { invite, invitations } = await invitedOnly(w)
+    expect(INVITE_LIMITS.emailsPerAddress).toBe(3)
+    await invite(['ada@example.edu'])
+    w.clock.t += HOUR
+    expect(outcomes(await invite(['ada@example.edu']))).toEqual({ 'ada@example.edu': ['again', true] })
+    expect((await invitations())[0]).toMatchObject({ invitedAt: START, sentAt: START + HOUR })
+    expect(outcomes(await invite(['ada@example.edu']))).toEqual({ 'ada@example.edu': ['again', true] })
+    expect(w.emails.length).toBe(3)
+    // The fourth of the day is not sent, whoever invites: another teacher's course counts too.
+    expect(outcomes(await invite(['ada@example.edu', 'ben@example.edu']))).toEqual({ 'ada@example.edu': ['again', false, 'limit'], 'ben@example.edu': ['invited', true] })
+    const other = await invitedOnly2(w)
+    expect(outcomes(await other.invite(['ada@example.edu']))).toEqual({ 'ada@example.edu': ['invited', false, 'limit'] })
+    expect(w.emails.length).toBe(4)
+    w.clock.t += 24 * HOUR
+    expect(outcomes(await invite(['ada@example.edu']))).toEqual({ 'ada@example.edu': ['again', true] })
+  })
+
+  /** A second teacher with a course of their own. */
+  async function invitedOnly2(w: World) {
+    const teacher = await w.person('Olga Other', 'teacher')
+    const courseId = (await teacher.call('POST', '/courses', { name: 'Vision 201' })).body.id as string
+    return { teacher, courseId, invite: (emails: unknown) => teacher.call('POST', `/courses/${courseId}/invitations`, { emails }) }
+  }
+
+  it('gives a teacher a daily budget of invitation emails', async () => {
+    const w = world()
+    const { teacher, invite } = await invitedOnly(w)
+    // All but two of today's emails are used up.
+    w.db.prepare('INSERT INTO rate_limits (key, count, reset_at) VALUES (?, ?, ?)').run(`invite-mail:${teacher.id}`, INVITE_LIMITS.emailsPerTeacher - 2, START + 24 * HOUR)
+    const res = await invite(['a@example.edu', 'b@example.edu', 'c@example.edu'])
+    expect(outcomes(res)).toEqual({ 'a@example.edu': ['invited', true], 'b@example.edu': ['invited', true], 'c@example.edu': ['invited', false, 'limit'] })
+    expect(w.emails.length).toBe(2)
+  })
+
+  it('without a mail service the addresses are invited all the same, and the teacher is told that nothing was sent', async () => {
+    const w = world({ email: false })
+    const { courseId, invite, invitations } = await invitedOnly(w)
+    const res = await invite(['ada.student@lab.test'])
+    expect([res.status, res.body.emailOn]).toEqual([201, false])
+    expect(outcomes(res)).toEqual({ 'ada.student@lab.test': ['invited', false, 'off'] })
+    expect((await invitations())[0].sentAt).toBeNull()
+    expect(outcomes(await invite(['ada.student@lab.test']))).toEqual({ 'ada.student@lab.test': ['again', false, 'off'] })
+    const ada = await w.person('Ada Student')
+    expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(201)
+  })
+
+  it('says which emails the mail service refused, and keeps those addresses invited', async () => {
+    const w = world({ refuseEmail: (m) => m.to.startsWith('bounce') })
+    const { invite, invitations } = await invitedOnly(w)
+    const res = await invite(['ada@example.edu', 'bounce@example.edu'])
+    expect(outcomes(res)).toEqual({ 'ada@example.edu': ['invited', true], 'bounce@example.edu': ['invited', false, 'failed'] })
+    expect((await invitations()).map((i) => [i.email, i.sentAt])).toEqual([
+      ['ada@example.edu', START],
+      ['bounce@example.edu', null],
+    ])
+  })
+
+  it('escapes names in the email, which are text that somebody typed', async () => {
+    const w = world()
+    const teacher = await w.person('Tess <b>T</b>', 'teacher')
+    const courseId = (await teacher.call('POST', '/courses', { name: '<script>alert(1)</script> & "more"' })).body.id as string
+    await teacher.call('POST', `/courses/${courseId}/invitations`, { emails: ['ada@example.edu'] })
+    const html = w.emails[0].html
+    expect(html).not.toContain('<script>')
+    expect(html).not.toContain('<b>T</b>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;more&quot;')
+    expect(html).toContain('Tess &lt;b&gt;T&lt;/b&gt;')
+  })
+
+  it('counts invitations towards the places of a course', async () => {
+    const w = world()
+    const { courseId, invite } = await invitedOnly(w)
+    const insert = w.db.prepare('INSERT INTO invitations (id, course_id, email, invited_at) VALUES (?, ?, ?, ?)')
+    for (let i = 0; i < LIMITS.studentsPerCourse - 1; i++) insert.run(`filler${String(i).padStart(14, '0')}`, courseId, `filler${i}@example.edu`, START)
+    expect(outcomes(await invite(['one@example.edu', 'two@example.edu', 'filler0@example.edu']))).toEqual({
+      'one@example.edu': ['invited', true],
+      'two@example.edu': ['full', false],
+      'filler0@example.edu': ['again', true],
+    })
+  })
+
+  it('joining with the code answers an invitation; an archived course takes nobody; deleting a course deletes its invitations', async () => {
+    const w = world()
+    const { teacher, courseId, invite, invitations } = await invitedOnly(w)
+    const ada = await w.person('Ada Student')
+    const ben = await w.person('Ben Student')
+    await invite([ada.email, ben.email])
+    await teacher.call('PATCH', `/courses/${courseId}`, { joinOpen: true })
+    const joinCode = (await teacher.call('GET', `/courses/${courseId}`)).body.course.joinCode as string
+    expect((await ada.call('POST', '/courses/join', { code: joinCode })).status).toBe(201)
+    expect((await invitations()).map((i) => i.email)).toEqual([ben.email])
+
+    await teacher.call('PATCH', `/courses/${courseId}`, { archived: true })
+    expect((await ben.call('GET', '/courses')).body.invited).toEqual([])
+    expect((await ben.call('GET', `/courses/${courseId}`)).body).toMatchObject({ role: 'invited', course: { archived: true } })
+    expect((await ben.call('POST', `/courses/${courseId}/accept`)).status).toBe(409)
+
+    expect((await teacher.call('DELETE', `/courses/${courseId}`)).status).toBe(200)
+    expect((w.db.prepare('SELECT COUNT(*) AS n FROM invitations').get() as { n: number }).n).toBe(0)
+  })
+
+  it('forgets invitations that nobody answered for half a year', async () => {
+    const w = world()
+    const { invite, invitations } = await invitedOnly(w)
+    await invite(['ada@example.edu'])
+    expect((await invitations()).length).toBe(1)
+    const left = () => (w.db.prepare('SELECT COUNT(*) AS n FROM invitations').get() as { n: number }).n
+    await sweepExpired(asSqlDb(w.db), START + (INVITE_LIMITS.keepDays - 1) * 24 * HOUR)
+    expect(left()).toBe(1)
+    await sweepExpired(asSqlDb(w.db), START + INVITE_LIMITS.keepDays * 24 * HOUR)
+    expect(left()).toBe(0)
+  })
+
+  it('a site whose database has no invitations table yet keeps working, without invitations', async () => {
+    const w = world()
+    const { teacher, courseId, invite } = await invitedOnly(w)
+    const ada = await w.person('Ada Student')
+    w.db.exec('DROP TABLE invitations')
+    const errors: unknown[] = []
+    const log = console.error
+    console.error = (...args: unknown[]) => void errors.push(args)
+    try {
+      expect((await ada.call('GET', '/courses')).body).toEqual({ invited: [], teaching: [], enrolled: [] })
+      const view = await teacher.call('GET', `/courses/${courseId}`)
+      expect([view.status, view.body.invitations]).toEqual([200, []])
+      expect((await ada.call('GET', `/courses/${courseId}`)).status).toBe(404)
+      expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
+      const res = await invite(['ada@example.edu'])
+      expect(res.status).toBe(503)
+      expect(res.body.error).toContain('migration 0003')
+      // Joining with the code works as before.
+      await teacher.call('PATCH', `/courses/${courseId}`, { joinOpen: true })
+      const joinCode = (await teacher.call('GET', `/courses/${courseId}`)).body.course.joinCode as string
+      expect((await ada.call('POST', '/courses/join', { code: joinCode })).status).toBe(201)
+    } finally {
+      console.error = log
+    }
+    expect(errors.length).toBeGreaterThan(0)
   })
 })

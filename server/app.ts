@@ -12,6 +12,8 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import {
+  EMAIL_PATTERN,
+  INVITE_LIMITS,
   isJoinCode,
   LIMITS,
   MAX_NOTEBOOK_BODY_BYTES,
@@ -24,6 +26,7 @@ import {
   type StudentStatus,
 } from '../shared/limits.ts'
 import type { AssistantReply, AssistantStatus } from '../shared/assistant.ts'
+import { invitationLink, invitationSubject, invitationText } from '../shared/invite.ts'
 import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
 import { TUTOR_LIMITS, TUTOR_PER_DAY, TUTOR_PER_VISITOR, type TutorReply, type TutorStatus } from '../shared/tutor.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
@@ -36,7 +39,7 @@ export const SESSION_DAYS = 30
 export const RESET_MINUTES = 60
 const DAY_MS = 86_400_000
 const MINUTE_MS = 60_000
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const EMAIL = EMAIL_PATTERN
 const encoder = new TextEncoder()
 
 /** The notebook a new assignment starts with until the teacher uploads or picks one. */
@@ -46,6 +49,8 @@ export const EMPTY_NOTEBOOK =
 
 export interface OutgoingEmail {
   to: string
+  /** The sender's name as the recipient sees it (default: "Notebook Lab"). The address is the site's. */
+  fromName?: string
   replyTo?: string
   subject: string
   text: string
@@ -81,7 +86,7 @@ export interface ApiOptions {
   /** How to find the caller's IP address for rate limits. */
   clientIp?: (c: Context) => string
   now?: () => number
-  /** Sends an email (password reset links). Without it, "forgot password" answers 503. */
+  /** Sends an email (password reset links, invitations to a course). Without it, "forgot password" answers 503 and teachers write to the people they invite themselves. */
   sendEmail?: (message: OutgoingEmail) => Promise<void>
   /** The site's address for links in emails. Without it the request's own origin is used. */
   appUrl?: string
@@ -225,6 +230,22 @@ export function resetEmail(user: Pick<UserRow, 'email' | 'name'>, link: string, 
 ${contact ? `<p style="margin:12px 0 0;font-size:12px">Questions? Write to ${escapeHtml(contact)}.</p>` : ''}
 </body></html>`
   return { to: user.email, ...(contact && contact.includes('@') && { replyTo: contact }), subject: 'Reset your Notebook Lab password', text, html }
+}
+
+/** The invitation to a course, as plain text and simple HTML. Names of people and courses are text that somebody typed: escaped here. */
+export function inviteEmail(args: { to: string; teacher: Pick<UserRow, 'email' | 'name'>; course: string; courseId: string; site: string }): OutgoingEmail {
+  const teacher = args.teacher.name || args.teacher.email
+  const link = invitationLink(args.site, args.courseId, args.to)
+  const text = invitationText({ teacher, course: args.course, link, site: args.site, email: args.to })
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1d21">
+<p style="margin:0 0 12px;font-weight:700">Notebook Lab</p>
+<p style="margin:0 0 16px;line-height:1.5">${escapeHtml(teacher)} invites you to the course <strong>${escapeHtml(args.course)}</strong>. There you get your own copy of each notebook of the course, and you work on it in your browser: nothing to install.</p>
+<p style="margin:0 0 16px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2553c7;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:6px">Open the course</a></p>
+<p style="margin:0 0 8px;line-height:1.5">Create an account with this email address (${escapeHtml(args.to)}), or sign in if you already have one, and choose "Join course".</p>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.5">Only this address can join with the invitation. If you would rather use another one, ask ${escapeHtml(teacher)} to invite it.</p>
+<p style="margin:12px 0 0;font-size:12px;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escapeHtml(link)}</p>
+</body></html>`
+  return { to: args.to, fromName: `${teacher} (Notebook Lab)`.slice(0, 120), replyTo: args.teacher.email, subject: invitationSubject(teacher, args.course), text, html }
 }
 
 // --- Rows as the API shows them ---------------------------------------------------------------------
@@ -390,6 +411,44 @@ export function createApi(opts: ApiOptions) {
       const code = newJoinCode()
       if (!(await db.prepare('SELECT 1 AS yes FROM courses WHERE join_code = ?').bind(code).first())) return code
     }
+  }
+
+  /**
+   * A read of the invitations table that answers `fallback` when the table is not there: a site
+   * whose code was deployed before migration 0003 was applied keeps working, without invitations.
+   */
+  const invitationsOr = async <T>(fallback: T, read: () => Promise<T>): Promise<T> => {
+    try {
+      return await read()
+    } catch (err) {
+      console.error('Invitations could not be read (is migration 0003 applied?):', err)
+      return fallback
+    }
+  }
+
+  /** The course the caller is invited to (by the email address of their account) and has not joined. */
+  const invitedCourse = (user: UserRow, id: string) =>
+    invitationsOr(null, () =>
+      db
+        .prepare(
+          `SELECT c.id, c.owner_id, c.name, c.term, c.description, c.archived_at, u.name AS teacher
+           FROM invitations i JOIN courses c ON c.id = i.course_id JOIN users u ON u.id = c.owner_id
+           WHERE i.course_id = ? AND i.email = ?`,
+        )
+        .bind(id, user.email)
+        .first<{ id: string; owner_id: string; name: string; term: string; description: string; archived_at: number | null; teacher: string }>(),
+    )
+
+  /** Put a person into a course, unless one of the limits is reached: then the text to answer with. */
+  const enroll = async (courseId: string, userId: string): Promise<string | null> => {
+    if ((await sql.count('SELECT COUNT(*) AS n FROM enrollments WHERE course_id = ?', courseId)) >= LIMITS.studentsPerCourse) {
+      return `This course is full (${LIMITS.studentsPerCourse} students). Tell your teacher.`
+    }
+    if ((await sql.count('SELECT COUNT(*) AS n FROM enrollments WHERE user_id = ?', userId)) >= LIMITS.coursesPerStudent) {
+      return `You can be in at most ${LIMITS.coursesPerStudent} courses. Leave one you no longer need first.`
+    }
+    await db.prepare('INSERT INTO enrollments (course_id, user_id, joined_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(courseId, userId, now()).run()
+    return null
   }
 
   const app = new Hono<Env>().basePath('/api')
@@ -719,7 +778,23 @@ export function createApi(opts: ApiOptions) {
       )
       .bind(user.id)
       .all<{ id: string; name: string; term: string; archived_at: number | null; joined_at: number; teacher: string; assignments: number; todo: number }>()
+    // Courses this account's email address is invited to and has not joined.
+    const invited = await invitationsOr([], async () =>
+      (
+        await db
+          .prepare(
+            `SELECT c.id, c.name, c.term, u.name AS teacher
+             FROM invitations i JOIN courses c ON c.id = i.course_id JOIN users u ON u.id = c.owner_id
+             WHERE i.email = ? AND c.archived_at IS NULL AND c.owner_id != ?
+               AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.course_id = c.id AND e.user_id = ?)
+             ORDER BY i.invited_at DESC`,
+          )
+          .bind(user.email, user.id, user.id)
+          .all<{ id: string; name: string; term: string; teacher: string }>()
+      ).results,
+    )
     return c.json({
+      invited,
       teaching: teaching.results.map((r) => ({ id: r.id, name: r.name, term: r.term, archived: r.archived_at !== null, students: r.students, assignments: r.assignments })),
       enrolled: enrolled.results.map((r) => ({ id: r.id, name: r.name, term: r.term, archived: r.archived_at !== null, teacher: r.teacher, assignments: r.assignments, todo: r.todo })),
     })
@@ -763,13 +838,10 @@ export function createApi(opts: ApiOptions) {
     if (await db.prepare('SELECT 1 AS yes FROM enrollments WHERE course_id = ? AND user_id = ?').bind(course.id, user.id).first()) {
       return c.json({ id: course.id, already: true })
     }
-    if ((await sql.count('SELECT COUNT(*) AS n FROM enrollments WHERE course_id = ?', course.id)) >= LIMITS.studentsPerCourse) {
-      return fail(c, 409, `This course is full (${LIMITS.studentsPerCourse} students). Tell your teacher.`)
-    }
-    if ((await sql.count('SELECT COUNT(*) AS n FROM enrollments WHERE user_id = ?', user.id)) >= LIMITS.coursesPerStudent) {
-      return fail(c, 409, `You can be in at most ${LIMITS.coursesPerStudent} courses. Leave one you no longer need first.`)
-    }
-    await db.prepare('INSERT INTO enrollments (course_id, user_id, joined_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').bind(course.id, user.id, now()).run()
+    const full = await enroll(course.id, user.id)
+    if (full) return fail(c, 409, full)
+    // An invitation to the same course is answered by joining.
+    await invitationsOr(null, () => db.prepare('DELETE FROM invitations WHERE course_id = ? AND email = ?').bind(course.id, user.email).run())
     return c.json({ id: course.id, already: false }, 201)
   })
 
@@ -777,10 +849,26 @@ export function createApi(opts: ApiOptions) {
     const user = c.get('user')
     if (!user) return signIn(c)
     const access = await courseFor(user, c.req.param('id'))
-    if (!access) return notFound(c, 'That course')
+    if (!access) {
+      // Somebody who is invited sees what the course is, and nothing in it, until they join.
+      const invitedTo = ID_PATTERN.test(c.req.param('id')) ? await invitedCourse(user, c.req.param('id')) : null
+      if (!invitedTo || invitedTo.owner_id === user.id) return notFound(c, 'That course')
+      return c.json({
+        role: 'invited',
+        course: { id: invitedTo.id, name: invitedTo.name, term: invitedTo.term, description: invitedTo.description, archived: invitedTo.archived_at !== null, teacher: invitedTo.teacher },
+      })
+    }
     const { course } = access
     const base = { id: course.id, name: course.name, term: course.term, description: course.description, archived: course.archived_at !== null }
     if (access.teacher) {
+      const invitations = await invitationsOr([], async () =>
+        (
+          await db
+            .prepare('SELECT id, email, invited_at, sent_at FROM invitations WHERE course_id = ? ORDER BY email')
+            .bind(course.id)
+            .all<{ id: string; email: string; invited_at: number; sent_at: number | null }>()
+        ).results,
+      )
       const roster = await db
         .prepare('SELECT u.id, u.name, u.email, e.joined_at FROM enrollments e JOIN users u ON u.id = e.user_id WHERE e.course_id = ? ORDER BY u.name COLLATE NOCASE, u.email')
         .bind(course.id)
@@ -798,6 +886,9 @@ export function createApi(opts: ApiOptions) {
         role: 'teacher',
         course: { ...base, joinCode: course.join_code, joinOpen: Boolean(course.join_open) },
         roster: roster.results.map((r) => ({ id: r.id, name: r.name, email: r.email, joinedAt: r.joined_at })),
+        invitations: invitations.map((i) => ({ id: i.id, email: i.email, invitedAt: i.invited_at, sentAt: i.sent_at })),
+        // Whether this site sends the invitation emails. If not, the teacher writes to the people they invite.
+        emailOn: Boolean(opts.sendEmail),
         assignments: assignments.results.map((a) => ({
           id: a.id,
           title: a.title,
@@ -914,6 +1005,144 @@ export function createApi(opts: ApiOptions) {
     if (!access) return notFound(c, 'That course')
     if (access.teacher) return fail(c, 409, 'You teach this course. Archive or delete it instead.')
     await db.prepare('DELETE FROM enrollments WHERE course_id = ? AND user_id = ?').bind(access.course.id, user.id).run()
+    return c.json({ ok: true })
+  })
+
+  // --- Invitations by email address ------------------------------------------------------------------
+
+  // Invite addresses, or invite them again (which sends the email again). Each address is answered
+  // with what happened to it. The email goes out before the answer, so that the teacher sees at once
+  // whom to write to themselves.
+  app.post('/courses/:id/invitations', smallBody, async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const access = await courseFor(user, c.req.param('id'))
+    if (!access) return notFound(c, 'That course')
+    if (!access.teacher) return fail(c, 403, 'Only the teacher of this course can invite people.')
+    const { course } = access
+    if (course.archived_at !== null) return fail(c, 409, 'This course is archived, so nobody can be invited. Bring it back first.')
+    const body = await readJson(c)
+    const sent = body?.emails
+    if (!Array.isArray(sent) || sent.length === 0) return fail(c, 400, 'Enter at least one email address.')
+    if (sent.length > INVITE_LIMITS.perRequest) return fail(c, 400, `At most ${INVITE_LIMITS.perRequest} addresses can be invited in one request.`)
+
+    type Outcome = 'invited' | 'again' | 'joined' | 'invalid' | 'yourself' | 'full'
+    const results: Array<{ email: string; outcome: Outcome; emailed: boolean; reason?: 'off' | 'limit' | 'failed' }> = []
+    const valid: string[] = []
+    for (const value of sent) {
+      const email = typeof value === 'string' ? value.trim().toLowerCase() : ''
+      if (valid.includes(email)) continue
+      if (!email || email.length > 254 || !EMAIL.test(email)) results.push({ email: String(value).slice(0, 254), outcome: 'invalid', emailed: false })
+      else if (email === user.email) results.push({ email, outcome: 'yourself', emailed: false })
+      else valid.push(email)
+    }
+    const marks = valid.map(() => '?').join(', ')
+    const emailsOf = async (query: string) => new Set(valid.length ? (await db.prepare(query).bind(course.id, ...valid).all<{ email: string }>()).results.map((r) => r.email) : [])
+    const joined = await emailsOf(`SELECT u.email FROM enrollments e JOIN users u ON u.id = e.user_id WHERE e.course_id = ? AND u.email IN (${marks})`)
+    let known: Set<string>
+    try {
+      known = await emailsOf(`SELECT email FROM invitations WHERE course_id = ? AND email IN (${marks})`)
+    } catch (err) {
+      console.error('Invitations could not be read (is migration 0003 applied?):', err)
+      return fail(c, 503, 'Invitations are not set up on this site yet: its database needs an update (migration 0003). Until then, students join with the join code.')
+    }
+    // People who joined and people who are invited share the places of the course.
+    const taken =
+      (await sql.count('SELECT COUNT(*) AS n FROM enrollments WHERE course_id = ?', course.id)) +
+      (await sql.count('SELECT COUNT(*) AS n FROM invitations WHERE course_id = ?', course.id))
+    let free = LIMITS.studentsPerCourse - taken
+    const t = now()
+    const fresh: string[] = []
+    const toEmail: string[] = []
+    for (const email of valid) {
+      if (joined.has(email)) results.push({ email, outcome: 'joined', emailed: false })
+      else if (known.has(email)) toEmail.push(email)
+      else if (free <= 0) results.push({ email, outcome: 'full', emailed: false })
+      else {
+        free -= 1
+        fresh.push(email)
+        toEmail.push(email)
+      }
+    }
+    if (fresh.length > 0) {
+      await db
+        .prepare(`INSERT INTO invitations (id, course_id, email, invited_at) VALUES ${fresh.map(() => '(?, ?, ?, ?)').join(', ')} ON CONFLICT (course_id, email) DO NOTHING`)
+        .bind(...fresh.flatMap((email) => [newId(), course.id, email, t]))
+        .run()
+    }
+
+    // The emails: at most a few a day to one address (from every course together), and a daily
+    // budget for a teacher and for the site, so that the form cannot be used to flood inboxes.
+    const emailed = new Set<string>()
+    if (opts.sendEmail && toEmail.length > 0) {
+      const send = opts.sendEmail
+      const key = (email: string) => `invite-mail-to:${email}`
+      const within = await limiter.hitEach(toEmail.map(key), INVITE_LIMITS.emailsPerAddress, DAY_MS)
+      let allowed = toEmail.filter((email) => within.has(key(email)))
+      allowed = allowed.slice(0, await limiter.take(`invite-mail:${user.id}`, allowed.length, INVITE_LIMITS.emailsPerTeacher, DAY_MS))
+      allowed = allowed.slice(0, await limiter.take('invite-mail-all', allowed.length, INVITE_LIMITS.emailsPerDay, DAY_MS))
+      const site = (opts.appUrl || new URL(c.req.url).origin).replace(/\/$/, '')
+      const outcomes = await Promise.allSettled(allowed.map((to) => send(inviteEmail({ to, teacher: user, course: course.name, courseId: course.id, site }))))
+      outcomes.forEach((outcome, i) => {
+        if (outcome.status === 'fulfilled') emailed.add(allowed[i])
+        else console.error('Invitation email failed:', outcome.reason)
+      })
+      if (emailed.size > 0) {
+        await db
+          .prepare(`UPDATE invitations SET sent_at = ?, sent_count = sent_count + 1 WHERE course_id = ? AND email IN (${[...emailed].map(() => '?').join(', ')})`)
+          .bind(t, course.id, ...emailed)
+          .run()
+      }
+      for (const email of toEmail) {
+        if (emailed.has(email)) continue
+        const why = !allowed.includes(email) ? 'limit' : 'failed'
+        results.push({ email, outcome: fresh.includes(email) ? 'invited' : 'again', emailed: false, reason: why })
+      }
+      for (const email of emailed) results.push({ email, outcome: fresh.includes(email) ? 'invited' : 'again', emailed: true })
+    } else {
+      for (const email of toEmail) results.push({ email, outcome: fresh.includes(email) ? 'invited' : 'again', emailed: false, reason: 'off' })
+    }
+    return c.json({ results, emailOn: Boolean(opts.sendEmail) }, fresh.length > 0 ? 201 : 200)
+  })
+
+  // Withdraw an invitation. Somebody who already joined stays: removing a student is another button.
+  app.delete('/courses/:id/invitations/:invitationId', async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const access = await courseFor(user, c.req.param('id'))
+    if (!access) return notFound(c, 'That course')
+    if (!access.teacher) return fail(c, 403, 'Only the teacher of this course can withdraw invitations.')
+    const invitationId = c.req.param('invitationId')
+    const removed = ID_PATTERN.test(invitationId)
+      ? await invitationsOr(null, () => db.prepare('DELETE FROM invitations WHERE course_id = ? AND id = ? RETURNING id').bind(access.course.id, invitationId).first())
+      : null
+    if (!removed) return notFound(c, 'That invitation')
+    return c.json({ ok: true })
+  })
+
+  // Join a course one is invited to. The invitation is for the email address of the account.
+  app.post('/courses/:id/accept', async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const id = c.req.param('id')
+    const invitedTo = ID_PATTERN.test(id) ? await invitedCourse(user, id) : null
+    if (!invitedTo || invitedTo.owner_id === user.id) return notFound(c, 'That invitation')
+    if (invitedTo.archived_at !== null) return fail(c, 409, 'This course has ended, so nobody can join it any more.')
+    const full = await enroll(id, user.id)
+    if (full) return fail(c, 409, full)
+    await db.prepare('DELETE FROM invitations WHERE course_id = ? AND email = ?').bind(id, user.email).run()
+    return c.json({ id }, 201)
+  })
+
+  // Say no to an invitation: it is deleted, and the teacher no longer sees the address as invited.
+  app.post('/courses/:id/decline', async (c) => {
+    const user = c.get('user')
+    if (!user) return signIn(c)
+    const id = c.req.param('id')
+    const removed = ID_PATTERN.test(id)
+      ? await invitationsOr(null, () => db.prepare('DELETE FROM invitations WHERE course_id = ? AND email = ? RETURNING id').bind(id, user.email).first())
+      : null
+    if (!removed) return notFound(c, 'That invitation')
     return c.json({ ok: true })
   })
 

@@ -6,12 +6,12 @@
  * data) are configuration, CONTROLLER_NAME and CONTROLLER_CONTACT in wrangler.jsonc. They are
  * never made up here: while they are empty, the page shows a clearly marked placeholder.
  */
-import { LIMITS, MAX_NOTEBOOK_BYTES } from '../shared/limits.ts'
+import { INVITE_LIMITS, LIMITS, MAX_NOTEBOOK_BYTES } from '../shared/limits.ts'
 import { PROGRESS_LIMITS } from '../shared/progress.ts'
 import { ASSISTANT_LIMITS } from '../shared/assistant.ts'
 
 /** When the text last changed in substance, as YYYY-MM-DD. */
-export const PRIVACY_UPDATED = '2026-12-11'
+export const PRIVACY_UPDATED = '2026-12-16'
 
 export const SESSION_DAYS = 30
 export const RESET_MINUTES = 60
@@ -76,6 +76,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             'Your sessions: for each browser you are signed in with, a hash of the session cookie and of the session secret, and when the session ends.',
             'Your progress in the lessons: which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened. It is saved to your account so that it follows you to another device. Progress you made in a browser before signing in is added to your account when you sign in or sign up there.',
             'Course membership: which courses you teach and which you joined, and when you joined.',
+            'Invitations: a teacher can invite people to a course by email address. The address is stored with the course, together with when it was invited and when this site last sent it the invitation email, until the person joins or declines, the teacher withdraws the invitation, or the course is deleted. This also holds for the address of somebody who has no account here.',
             'Courses and assignments a teacher makes: names, descriptions, instructions, due dates, points and the starter notebook.',
             `Your notebooks: for each assignment you open, your own copy of the notebook, saved while you work, with its outputs (up to ${MAX_NOTEBOOK_BYTES / 1_000_000} MB; larger pictures and sound are left out).`,
             'Your submissions: for each assignment, the latest notebook you submitted, when you first and last submitted, how many times, whether it was late, and how many check cells your browser reported as passed.',
@@ -106,6 +107,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
         heading: 'Who can see what',
         blocks: [
           [
+            'The teacher of a course sees the email addresses they invited and which of them have not joined yet. Somebody who is invited sees the name, term and description of the course and the name of its teacher, and nothing inside the course until they join.',
             'The teacher of a course sees the name and email address of every student in it, when they joined, whether they started each assignment, their submissions with all outputs, the reported checks, and the grades and feedback the teacher gave.',
             'Students do not see each other: not the list of students, not other students\' work, submissions or grades.',
             'Your progress in the lessons is yours alone: no teacher and no other student sees it.',
@@ -117,7 +119,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
       {
         heading: 'Where it is stored',
         blocks: [
-          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else. The only exception is what you send to the tutor or the assistant, as described above.',
+          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else. The only exceptions are what you send to the tutor or the assistant, as described above, and the emails this site sends, which the email service of Cloudflare delivers.',
         ],
       },
       {
@@ -127,6 +129,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             `A session ends ${SESSION_DAYS} days after you last used it, or when you sign out. Expired sessions, used or expired password reset links (valid for ${RESET_MINUTES} minutes) and attempt counters are deleted within a day.`,
             'Your work, submissions and grades in a course are kept until you leave the course, your teacher removes you, the teacher deletes the assignment or the course, or you delete your account.',
             'Courses and assignments are kept until their teacher deletes them or deletes their account.',
+            `An invitation is deleted when it is answered or withdrawn, with its course, and in any case ${INVITE_LIMITS.keepDays} days after it was made.`,
             'Your progress in the lessons is kept until you delete your account.',
             'Your account is kept until you delete it.',
           ],
@@ -136,6 +139,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
         heading: 'How to delete your data',
         blocks: [
           [
+            'Decline an invitation (on the page of the course you are invited to): deletes the invitation. If you were invited and have no account, write to the teacher who invited you, or to the contact above.',
             'Leave a course (on the course page): deletes your work, submissions and grades in that course.',
             '“Do this lesson again” (at the end of a lesson): removes the code you typed in that lesson. That you finished it once is kept.',
             'Delete your account (on the account page): deletes your account, your sessions, your progress in the lessons, your membership in every course with your work, submissions and grades there, and every course you teach with its assignments and all students\' work, submissions and grades in it. This cannot be undone.',
@@ -148,7 +152,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
         heading: 'Cookies, analytics and email',
         blocks: [
           'The site sets one cookie, the session cookie, and only when you sign in. There is no analytics, no tracking and no advertising.',
-          'Email is used only for password reset links, and only where the operator has switched that on. There is no email verification, no newsletter and no notification email.',
+          'Email is used only for password reset links and for invitations to a course, and only where the operator has switched it on. An invitation email is sent when a teacher invites your address; it names the teacher and the course, and replies to it go to the teacher. At most ' + INVITE_LIMITS.emailsPerAddress + ' invitation emails a day go to one address. Where the site sends no email, teachers write to the people they invite from their own mail program. There is no email verification, no newsletter and no other notification email.',
         ],
       },
     )

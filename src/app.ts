@@ -9,6 +9,7 @@
 import { api, ApiError, type User } from './api.ts'
 import { link, navigate, startRouter, type Route } from './router.ts'
 import { accountsAvailable, currentUser, loadSession, maybeSignedIn, onSessionChange } from './session.ts'
+import { invitedAddress } from '../shared/invite.ts'
 import { samples } from './samples.ts'
 import { themeSwitch } from './theme.ts'
 import { openAuthDialog, type AuthMode } from './ui/auth.ts'
@@ -104,6 +105,11 @@ export class App {
     else startRouter((route) => this.show(route))
     // "Sign in" or "Create an account" on the landing page: the dialog opens over the page they lead to.
     if (wanted && !currentUser() && accountsAvailable()) void openAuthDialog(wanted.mode, wanted.role)
+    // The link of an invitation ("/course?id=...#invite=ada%40example.edu"): creating the account comes first.
+    else if (!currentUser() && accountsAvailable() && this.route.view === 'course') {
+      const invited = invitedAddress(window.location.hash)
+      if (invited) void openAuthDialog('signup', 'student', invited)
+    }
   }
 
   // --- Header -----------------------------------------------------------------------------------

@@ -1,13 +1,19 @@
-/** One course: for its teacher (join code, assignments, students, settings) and for a student (assignments, leave). */
-import { formatJoinCode, LIMITS } from '../../shared/limits.ts'
-import { api, type StudentCourseView, type TeacherCourseView } from '../api.ts'
+/**
+ * One course: for its teacher (join code, assignments, invitations, students, settings), for a
+ * student (assignments, leave) and for somebody who is invited and has not joined (join, decline).
+ */
+import { invitationLink, invitationSubject, invitationText, invitedAddress } from '../../shared/invite.ts'
+import { formatJoinCode, INVITE_LIMITS, LIMITS, parseEmails } from '../../shared/limits.ts'
+import { api, ApiError, type InvitedCourseView, type InviteResult, type StudentCourseView, type TeacherCourseView } from '../api.ts'
+import { inviteSummary, mailtoLinks } from '../invitations.ts'
 import { fitNotebook } from '../notebook/fit.ts'
 import { MAX_NOTEBOOK_BYTES } from '../../shared/limits.ts'
 import { parseNotebook } from '../notebook/ipynb.ts'
 import { secrets } from '../runtime/token.ts'
 import { link, navigate } from '../router.ts'
 import { loadSample, samples } from '../samples.ts'
-import { currentDocId, loadDoc } from '../storage.ts'
+import { currentUser, signOut } from '../session.ts'
+import { currentDocId, loadDoc, rememberAssistantCourse } from '../storage.ts'
 import { confirmDialog } from '../ui/confirm.ts'
 import { button, el, field, formatDate, formatDateTime, formatNumber, fromLocalInput, messageBox, uid } from '../ui/dom.ts'
 import { emptyState } from '../ui/doodle.ts'
@@ -38,9 +44,56 @@ export class CourseView extends Page {
   }
 
   protected async load(): Promise<Array<Node | null>> {
-    const data = await api.course(this.id)
+    let data
+    try {
+      data = await api.course(this.id)
+    } catch (err) {
+      const other = err instanceof ApiError && err.status === 404 ? this.otherAddress() : null
+      if (other) return other
+      throw err
+    }
     document.title = `${data.course.name} · Notebook Lab`
-    return data.role === 'teacher' ? this.teacher(data) : this.student(data)
+    return data.role === 'teacher' ? this.teacher(data) : data.role === 'invited' ? this.invited(data) : this.student(data)
+  }
+
+  /** The link of an invitation, opened by an account under another address than the invited one: say so. */
+  private otherAddress(): Node[] | null {
+    const invited = invitedAddress(window.location.hash)
+    const user = currentUser()
+    if (!invited || !user || user.email === invited) return null
+    const teacherHint = 'ask your teacher to invite the address of this account'
+    return [
+      el('h1', {}, ['This invitation is for another address']),
+      el('p', {}, [`The invitation was sent to ${invited}, and you are signed in as ${user.email}. Sign out and sign in (or create an account) with ${invited}, or ${teacherHint}.`]),
+      el('p', { class: 'form-buttons' }, [button('Sign out', () => void signOut(), 'button primary'), link({ view: 'courses' }, 'My courses', 'button')]),
+    ]
+  }
+
+  // --- Invited, not joined yet -----------------------------------------------------------------------
+
+  private invited(data: InvitedCourseView): Array<Node | null> {
+    const { course } = data
+    const join = button('Join course', () => void this.act(() => api.acceptInvitation(course.id), `You joined ${course.name}.`), 'button primary')
+    const decline = button('Decline', () => {
+      void confirmDialog({
+        title: `Decline the invitation to ${course.name}?`,
+        body: [`The invitation is deleted. To join later, ${course.teacher} has to invite you again.`],
+        confirm: 'Decline',
+        run: () => api.declineInvitation(course.id).then(() => undefined),
+      }).then((declined) => {
+        if (!declined) return
+        setFlash(`You declined the invitation to ${course.name}.`)
+        navigate({ view: 'courses' })
+      })
+    })
+    const section = el('section', { class: 'page-section invitation' }, [
+      el('h2', {}, ['You are invited']),
+      course.archived
+        ? el('p', {}, ['This course has ended, so nobody can join it any more.'])
+        : el('p', {}, [`${course.teacher} invites you to this course. When you join, you get your own copy of each notebook of the course to work on, and ${course.teacher} sees your name, your email address and the work you do here.`]),
+      el('div', { class: 'form-buttons' }, [course.archived ? null : join, decline]),
+    ])
+    return [...this.head(course, `Teacher: ${course.teacher}`), section]
   }
 
   private head(course: { name: string; term: string; description: string; archived: boolean }, extra = ''): Node[] {
@@ -122,8 +175,8 @@ export class CourseView extends Page {
     const joinState = course.archived
       ? 'This course is archived, so nobody can join.'
       : course.joinOpen
-        ? 'Students join with this code on their "My courses" page. Anybody who has the code can join, so share it with your class only.'
-        : 'Joining is switched off: the code does not work until you switch it on again.'
+        ? 'Students join with this code on their "My courses" page. Anybody who has the code can join, so share it with your class only. To admit only the people you invite by email, switch joining off.'
+        : 'Joining by code is switched off: only the people you invite by email (under Students) can join.'
     const join = el('section', { class: 'page-section' }, [
       el('h2', {}, ['Join code']),
       el('div', { class: 'join-box' }, [code, el('div', { class: 'form-buttons' }, [copy, renew, toggle])]),
@@ -145,6 +198,7 @@ export class CourseView extends Page {
       assignments.length > 0
         ? table('Assignments', ['Assignment', 'State', 'Due', 'Submitted', 'Graded'], assignmentRows)
         : emptyState('no-assignments', 'No assignments yet. An assignment is a notebook that every student gets their own copy of.'),
+      course.archived ? null : this.assistantHint(course.id),
       newAssignment,
     ])
 
@@ -171,8 +225,12 @@ export class CourseView extends Page {
     ])
     const students = el('section', { class: 'page-section' }, [
       el('h2', {}, [`Students (${roster.length})`]),
+      course.archived ? null : this.inviteForm(data),
+      this.invitationList(data),
+      el('h3', { class: 'form-title' }, [`Joined (${roster.length})`]),
       roster.length > 0 ? table('Students', ['Name', 'Email', 'Joined', 'Remove'], rosterRows, 'roster') : el('p', { class: 'empty' }, ['Nobody has joined yet.']),
     ])
+    students.id = 'students'
 
     // Settings
     const name = field('Course name', el('input', { type: 'text', maxLength: LIMITS.courseName, value: course.name }))
@@ -218,6 +276,138 @@ export class CourseView extends Page {
     ])
 
     return [...this.head(course, `${roster.length} student${roster.length === 1 ? '' : 's'}`), join, assignmentSection, students, settings]
+  }
+
+  /** Where a notebook for an assignment can come from without writing it by hand: the assistant, if this site has it. */
+  private assistantHint(courseId: string): HTMLElement {
+    const hint = el('p', { class: 'field-help assistant-offer' })
+    hint.hidden = true
+    api.assistantStatus().then(
+      (status) => {
+        if (!this.alive) return
+        hint.hidden = false
+        if (status.enabled) {
+          // The assistant offers this course first when the notebook becomes an assignment.
+          const open = link({ view: 'assistant' }, 'Write one with the assistant')
+          open.addEventListener('click', () => rememberAssistantCourse(courseId))
+          hint.append('No notebook yet? ', open, ': describe the exercise, and it writes the text cells that explain each task and the code cells your students fill in. "Make it an assignment" then puts the notebook into this course as a draft.')
+        } else {
+          hint.append('This site also has an assistant that writes such a notebook from a description. It is switched off here: whoever runs the site can switch it on (README, "The tutor and the assistant").')
+        }
+      },
+      () => {},
+    )
+    return hint
+  }
+
+  // --- Invitations ------------------------------------------------------------------------------------
+
+  /** Invite the addresses, a few at a time, and say what happened to each. */
+  private async sendInvitations(courseId: string, emails: string[], skipped: string[] = []): Promise<void> {
+    const results: InviteResult[] = []
+    let emailOn = false
+    try {
+      for (let i = 0; i < emails.length; i += INVITE_LIMITS.perRequest) {
+        const answer = await api.invite(courseId, emails.slice(i, i + INVITE_LIMITS.perRequest))
+        results.push(...answer.results)
+        emailOn = answer.emailOn
+      }
+    } catch (err) {
+      if (!this.alive) return
+      // Some of a long list may be invited already: show them.
+      if (results.length > 0) await this.refresh()
+      this.say(`${results.length > 0 ? `${results.length} of ${emails.length} addresses were handled, then: ` : ''}${errorText(err)}`, true)
+      return
+    }
+    if (!this.alive) return
+    const { text, problem } = inviteSummary(results, emailOn, skipped)
+    await this.refresh()
+    this.say(text, problem)
+  }
+
+  private inviteForm(data: TeacherCourseView): HTMLElement {
+    const { course, emailOn } = data
+    const help = emailOn
+      ? 'One per line, or separated by commas. Each person gets an email with a link to this course. Only an account under an invited address can join with it.'
+      : 'One per line, or separated by commas. This site does not send email, so after adding them you send the invitation from your own mail program (the button appears below). Only an account under an invited address can join with it.'
+    const addresses = field('Invite by email address', el('textarea', { rows: 3, spellcheck: false, placeholder: 'ada@example.edu, alan@example.edu' }), help)
+    addresses.input.autocapitalize = 'off'
+    const error = messageBox('error')
+    const invite = el('button', { type: 'submit', class: 'button primary' }, [emailOn ? 'Invite and send email' : 'Add to the invited'])
+    const form = el('form', { class: 'card-form invite-form', noValidate: true }, [addresses.row, error, el('div', { class: 'form-buttons' }, [invite])])
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      error.textContent = ''
+      const { emails, invalid } = parseEmails(addresses.input.value)
+      if (emails.length === 0) {
+        error.textContent = invalid.length > 0 ? `${invalid.join(', ')} ${invalid.length === 1 ? 'is not an email address' : 'are not email addresses'}.` : 'Enter at least one email address.'
+        addresses.input.focus()
+        return
+      }
+      invite.disabled = true
+      void this.sendInvitations(course.id, emails, invalid).finally(() => (invite.disabled = false))
+    })
+    const openNote = course.joinOpen
+      ? el('p', { class: 'field-help invite-open' }, [
+          'Joining by code is also switched on, so anybody who has the join code can join too. ',
+          button('Admit invited people only', () => void this.act(() => api.updateCourse(course.id, { joinOpen: false }), 'Joining by code is switched off: only the people you invite can join.'), 'button small'),
+        ])
+      : el('p', { class: 'field-help invite-open' }, ['Joining by code is switched off: only the people you invite here can join.'])
+    return el('div', { class: 'invite' }, [form, openNote])
+  }
+
+  /** The invited addresses that have not joined, and how to reach them. */
+  private invitationList(data: TeacherCourseView): HTMLElement | null {
+    const { course, invitations, emailOn } = data
+    if (invitations.length === 0) return null
+    const rows = invitations.map((i) => [
+      i.email,
+      formatDate(i.invitedAt),
+      i.sentAt !== null ? `Sent ${formatDateTime(i.sentAt)}` : emailOn ? 'Not sent' : 'Not sent by this site',
+      el('span', { class: 'row-buttons' }, [
+        emailOn && !course.archived ? button('Send again', () => void this.sendInvitations(course.id, [i.email]), 'button small') : null,
+        button(
+          'Withdraw',
+          () => void this.act(() => api.withdrawInvitation(course.id, i.id), `The invitation of ${i.email} was withdrawn.`),
+          'button small danger',
+        ),
+      ]),
+    ])
+    // Those the site did not write to are the teacher's to write to; the others only if an email got lost.
+    const unsent = invitations.filter((i) => i.sentAt === null)
+    const byHand = unsent.length > 0 ? this.writeYourself(data, unsent.map((i) => i.email), true) : el('details', { class: 'disclosure' }, [el('summary', {}, ['Somebody did not get the email?']), this.writeYourself(data, invitations.map((i) => i.email), false)])
+    return el('div', { class: 'invited' }, [
+      el('h3', { class: 'form-title' }, [`Invited, not joined yet (${invitations.length})`]),
+      table('Invited', ['Email', 'Invited', 'Invitation email', 'Actions'], rows, 'invited-table'),
+      course.archived ? null : byHand,
+    ])
+  }
+
+  /** The invitation in the teacher's own mail program: one message, everybody in "Bcc" so that nobody sees the others' addresses. */
+  private writeYourself(data: TeacherCourseView, emails: string[], needed: boolean): HTMLElement {
+    const { course, emailOn } = data
+    const teacher = currentUser()
+    const site = window.location.origin
+    const subject = invitationSubject(teacher?.name || 'Your teacher', course.name)
+    const body = invitationText({ teacher: teacher?.name || 'Your teacher', course: course.name, link: invitationLink(site, course.id), site })
+    const links = mailtoLinks(teacher?.email ?? '', emails, subject, body).map((href, index, all) => {
+      const a = el('a', { class: needed ? 'button primary' : 'button', href }, [all.length > 1 ? `Write to them yourself (${index + 1} of ${all.length})` : 'Write to them yourself'])
+      a.rel = 'noopener'
+      return a
+    })
+    const copy = (what: string, text: string) =>
+      button(`Copy the ${what}`, () => {
+        void navigator.clipboard?.writeText(text).then(
+          () => this.say(`The ${what} ${what === 'addresses' ? 'were' : 'was'} copied.`),
+          () => this.say(`The ${what} could not be copied.`, true),
+        )
+      })
+    const why = !needed
+      ? `"Send again" sends the email once more. Or write from your own mail program: the button opens a message to ${emails.length === 1 ? 'the invited address' : `all ${emails.length} invited addresses`} with the invitation in it.`
+      : emailOn
+        ? `${unsentCount(emails.length)} not been sent the email by this site. Write to them from your own mail program: the button opens a message to ${emails.length === 1 ? 'that address' : 'those addresses'} (in "Bcc", so nobody sees the others) with the invitation in it.`
+        : `This site does not send email. Tell the invited people yourself: the button opens a message in your own mail program to ${emails.length === 1 ? 'the invited address' : `all ${emails.length} invited addresses`} (in "Bcc", so nobody sees the others) with the invitation in it.`
+    return el('div', { class: 'write-yourself' }, [el('p', { class: 'field-help' }, [why]), el('div', { class: 'form-buttons' }, [...links, copy('addresses', emails.join(', ')), copy('invitation', `${subject}\n\n${body}`)])])
   }
 
   /** The form for a new assignment: its fields and where the starter notebook comes from. */
@@ -303,4 +493,8 @@ export class CourseView extends Page {
     })
     return form
   }
+}
+
+function unsentCount(n: number): string {
+  return n === 1 ? '1 invited address has' : `${n} invited addresses have`
 }

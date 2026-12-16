@@ -2623,3 +2623,47 @@ mark.placeholder {
     max-height: 40vh;
   }
 }
+
+/* --- Invitations by email --------------------------------------------------------------------------- */
+
+.invite {
+  margin-bottom: 20px;
+}
+
+.invite-form textarea {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+}
+
+.invite-open .button {
+  margin-left: 4px;
+}
+
+.invited {
+  margin-bottom: 24px;
+}
+
+.row-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.write-yourself {
+  margin-top: 4px;
+}
+
+.disclosure > .write-yourself {
+  padding: 4px 0 0;
+}
+
+/* An invitation on "My courses": the card of the course with its button on top of the card's link. */
+.invitation-card .card-buttons {
+  position: relative;
+  z-index: 1;
+  margin: 10px 0 0;
+}
+
+.page-section.invitation .form-buttons {
+  margin-top: 12px;
+}

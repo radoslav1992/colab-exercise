@@ -100,7 +100,7 @@ async function accountsSite() {
       return {
         site: { kind: 'worker', url: worker.url, passwordReset: false, resetLink: (email) => worker.resetLink(email) },
         noDatabase: { url: noDatabase.url },
-        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
+        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql', '0003_invitations.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
         close: async () => {
           await worker.close()
           await noDatabase.close()
@@ -146,7 +146,8 @@ const screenshotDir = process.env.SCREENSHOT_DIR ? resolve(process.env.SCREENSHO
 if (screenshotDir) mkdirSync(screenshotDir, { recursive: true })
 
 const suite = new Suite()
-const env = { browser, micBrowser, url: server.url, screenshotDir, demoNotebook, site: accounts.site, noDatabase: accounts.noDatabase }
+// `emails`: what the Node server was asked to send (the Worker under wrangler dev sends none).
+const env = { browser, micBrowser, url: server.url, screenshotDir, demoNotebook, site: accounts.site, noDatabase: accounts.noDatabase, emails: accounts.site.kind === 'node' ? emails : null }
 // E2E_SUITE=notebooks or E2E_SUITE=accounts runs one half only.
 const half = process.env.E2E_SUITE ?? 'all'
 if (half !== 'accounts') {

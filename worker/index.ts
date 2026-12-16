@@ -25,7 +25,7 @@ export interface Env {
   /** The D1 database. Absent on pull-request previews: the site is then the playground only. */
   DB?: SqlDb
   ASSETS: AssetsBinding
-  /** Cloudflare Email Service (send_email in wrangler.jsonc). Without it, "forgot password" does not send email. */
+  /** Cloudflare Email Service (send_email in wrangler.jsonc). Without it, "forgot password" does not send email and teachers write to the people they invite themselves. */
   EMAIL?: EmailBinding
   /** The site's address for links in emails, for example https://notebooks.example.edu. */
   APP_URL?: string
@@ -60,7 +60,7 @@ function mailer(env: Env): ((message: OutgoingEmail) => Promise<void>) | undefin
   const from = env.MAIL_FROM
   if (!binding || !from) return undefined
   return async (m) => {
-    await binding.send({ from: { name: 'Notebook Lab', email: from }, to: m.to, ...(m.replyTo && { replyTo: m.replyTo }), subject: m.subject, text: m.text, html: m.html })
+    await binding.send({ from: { name: m.fromName ?? 'Notebook Lab', email: from }, to: m.to, ...(m.replyTo && { replyTo: m.replyTo }), subject: m.subject, text: m.text, html: m.html })
   }
 }
 
