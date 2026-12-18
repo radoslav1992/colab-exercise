@@ -47,7 +47,7 @@
     "CONTROLLER_CONTACT": ""
     // With the email binding below, also set:
     // "APP_URL": "https://<the site's address>",      used in the links inside emails
-    // "MAIL_FROM": "no-reply@<your sending domain>"   the sender of password reset emails
+    // "MAIL_FROM": "no-reply@<your sending domain>"   the sender of password reset and invitation emails
     //
     // The tutor and the assistant, set in the dashboard (never here: a key is a secret):
     // "TUTOR_GATEWAY": "default"       the AI Gateway to ask through (it holds the credentials);
@@ -57,10 +57,13 @@
     // "ASSISTANT": "on"                switches the assistant on for teachers
     // "ASSISTANT_PER_USER": "10"       messages per teacher a day; ASSISTANT_PER_DAY for everyone
   },
-  // Password reset emails (Cloudflare Email Service). Commented out because it needs a domain
-  // that is set up for Email Sending in this Cloudflare account (and the Workers Paid plan), and
-  // none is known yet. Without this binding "Forgot password?" tells people to write to
-  // CONTROLLER_CONTACT, and `npm run reset-link -- someone@example.edu` makes a link by hand.
+  // Password reset emails and invitations to a course (Cloudflare Email Service). Commented out
+  // because it needs a domain that uses Cloudflare DNS and is onboarded under Compute > Email
+  // Service > Email Sending in this Cloudflare account (and the Workers Paid plan), and none is
+  // known yet. Without this binding "Forgot password?" tells people to write to
+  // CONTROLLER_CONTACT (`npm run reset-link -- someone@example.edu` makes a link by hand), and a
+  // teacher who invites people by email sends the invitation from their own mail program: the
+  // course page has a button that opens it with the addresses and the text filled in.
   // "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@<your sending domain>"] }],
   //
   // Pull-request previews (`wrangler preview`, Workers Builds) do not inherit the bindings above

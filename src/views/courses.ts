@@ -1,8 +1,8 @@
 /** Home for somebody who is signed in: the courses they teach and the courses they are in. */
 import { formatJoinCode, LIMITS } from '../../shared/limits.ts'
-import { api, type EnrolledCourse, type TeachingCourse, type User } from '../api.ts'
+import { api, type EnrolledCourse, type InvitedCourse, type TeachingCourse, type User } from '../api.ts'
 import { link, navigate } from '../router.ts'
-import { el, field, messageBox } from '../ui/dom.ts'
+import { button, el, field, messageBox } from '../ui/dom.ts'
 import { emptyState } from '../ui/doodle.ts'
 import { setFlash } from '../ui/flash.ts'
 import { badge, errorText, Page } from './page.ts'
@@ -15,15 +15,47 @@ export class CoursesView extends Page {
   }
 
   protected async load(): Promise<Array<Node | null>> {
-    const { teaching, enrolled } = await api.courses()
+    const { invited, teaching, enrolled } = await api.courses()
     // With no course at all, the part that comes first gets the drawing of an empty notebook.
-    const none = teaching.length === 0 && enrolled.length === 0
+    const none = teaching.length === 0 && enrolled.length === 0 && invited.length === 0
     const teacherFirst = this.user.role === 'teacher'
     const teachingSection = this.teaching(teaching, none && teacherFirst)
     const enrolledSection = this.enrolled(enrolled, none && !teacherFirst)
     // The role chosen at sign-up only decides which part comes first.
     const sections = teacherFirst ? [teachingSection, enrolledSection] : [enrolledSection, teachingSection]
-    return [el('h1', {}, ['My courses']), ...sections]
+    return [el('h1', {}, ['My courses']), invited.length > 0 ? this.invited(invited) : null, ...sections]
+  }
+
+  /** Courses a teacher invited this account's email address to: one click joins. */
+  private invited(courses: InvitedCourse[]): HTMLElement {
+    const items = courses.map((course) => {
+      const join = button(
+        'Join course',
+        () => {
+          join.disabled = true
+          api.acceptInvitation(course.id).then(
+            () => {
+              setFlash(`You joined ${course.name}.`)
+              navigate({ view: 'course', id: course.id })
+            },
+            (err: unknown) => {
+              join.disabled = false
+              this.say(errorText(err), true)
+            },
+          )
+        },
+        'button primary',
+      )
+      join.setAttribute('aria-label', `Join ${course.name}`)
+      const item = el('li', { class: 'course-card invitation-card' }, [
+        el('h3', {}, [link({ view: 'course', id: course.id }, course.name)]),
+        el('p', { class: 'card-meta' }, [[course.term, `${course.teacher} invites you`].filter(Boolean).join(' · ')]),
+        el('p', { class: 'card-buttons' }, [join]),
+      ])
+      item.dataset.pen = '1'
+      return item
+    })
+    return el('section', { class: 'page-section invitations' }, [el('h2', {}, [courses.length === 1 ? 'You are invited to a course' : 'You are invited to courses']), el('ul', { class: 'course-list' }, items)])
   }
 
   private card(id: string, name: string, term: string, archived: boolean, facts: string[]): HTMLElement {
@@ -58,7 +90,7 @@ export class CoursesView extends Page {
       create.disabled = true
       api.createCourse({ name: name.input.value, term: term.input.value, description: description.input.value }).then(
         ({ id }) => {
-          setFlash('Course created. Give your students the join code below.')
+          setFlash('Course created. Invite your students by email under Students, or give them the join code.')
           navigate({ view: 'course', id })
         },
         (err: unknown) => {
@@ -81,7 +113,7 @@ export class CoursesView extends Page {
               ]),
             ),
           )
-        : this.empty('You do not teach a course yet. Create one, and you get a join code to hand to your students.', drawn),
+        : this.empty('You do not teach a course yet. Create one, then invite your students by email or hand them its join code.', drawn),
       details,
     ])
   }
@@ -127,7 +159,7 @@ export class CoursesView extends Page {
               ]),
             ),
           )
-        : this.empty('You are not in a course yet. Join one with the code from your teacher.', drawn),
+        : this.empty('You are not in a course yet. Join one with the code from your teacher, or ask your teacher to invite the email address of this account.', drawn),
       el('h3', { class: 'form-title' }, ['Join a course']),
       form,
     ])

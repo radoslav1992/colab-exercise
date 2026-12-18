@@ -16,7 +16,7 @@ import { emptyNotebook, NotebookFormatError, parseNotebook, serializeNotebook, t
 import { renderMarkdown } from '../notebook/markdown.ts'
 import { link, navigate } from '../router.ts'
 import { secrets } from '../runtime/token.ts'
-import { deleteAssistantDraft, loadAssistantDraft, saveAssistantDraft } from '../storage.ts'
+import { deleteAssistantDraft, loadAssistantDraft, saveAssistantDraft, assistantCourse } from '../storage.ts'
 import { confirmDialog } from '../ui/confirm.ts'
 import { button, el, field, messageBox } from '../ui/dom.ts'
 import { setFlash } from '../ui/flash.ts'
@@ -360,6 +360,9 @@ export class AssistantView implements View {
       return
     }
     const course = field('Course', el('select', {}, this.courses.map((c) => el('option', { value: c.id }, [c.term ? `${c.name} (${c.term})` : c.name]))))
+    // Coming from a course's page: that course first.
+    const cameFrom = assistantCourse()
+    if (cameFrom && this.courses.some((c) => c.id === cameFrom)) course.input.value = cameFrom
     const title = field('Title', el('input', { type: 'text', maxLength: LIMITS.title, required: true, value: this.assignment?.title ?? '' }))
     const instructions = field(
       'Instructions (Markdown, optional)',

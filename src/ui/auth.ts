@@ -16,8 +16,12 @@ const TITLES: Record<Mode, string> = {
 
 let open = false
 
-/** Open the dialog. `role` is the choice "I am a ..." that sign-up starts with. Resolves true when somebody is signed in afterwards. */
-export function openAuthDialog(start: Mode = 'signin', role: Role = 'student'): Promise<boolean> {
+/**
+ * Open the dialog. `role` is the choice "I am a ..." that sign-up starts with; `address` fills in
+ * the email field (the address an invitation was sent to). Resolves true when somebody is signed
+ * in afterwards.
+ */
+export function openAuthDialog(start: Mode = 'signin', role: Role = 'student', address = ''): Promise<boolean> {
   if (open) return Promise.resolve(false)
   open = true
   return new Promise((resolve) => {
@@ -27,7 +31,7 @@ export function openAuthDialog(start: Mode = 'signin', role: Role = 'student'): 
     const title = el('h2', { id: titleId })
     const intro = el('p', { class: 'dialog-intro' })
     const name = field('Your name', el('input', { type: 'text', autocomplete: 'name', maxLength: LIMITS.name }), 'As your teacher or your students should see it.')
-    const email = field('Email', el('input', { type: 'email', autocomplete: 'username', inputMode: 'email', spellcheck: false }))
+    const email = field('Email', el('input', { type: 'email', autocomplete: 'username', inputMode: 'email', spellcheck: false, value: address }))
     const password = field('Password', el('input', { type: 'password', autocomplete: 'current-password' }))
     const teacher = el('input', { type: 'radio', name: 'auth-role', value: 'teacher', id: uid('role'), checked: role === 'teacher' })
     const student = el('input', { type: 'radio', name: 'auth-role', value: 'student', id: uid('role'), checked: role !== 'teacher' })
@@ -78,7 +82,11 @@ export function openAuthDialog(start: Mode = 'signin', role: Role = 'student'): 
       toForgot.hidden = mode !== 'signin'
       cancel.textContent = forgotByHand ? 'Close' : 'Cancel'
       if (mode === 'signin') intro.textContent = 'Sign in to see your courses and assignments.'
-      else if (mode === 'signup') intro.textContent = `Use a password with at least ${LIMITS.passwordMin} characters. No confirmation email is sent, so check the address.`
+      else if (mode === 'signup') {
+        intro.textContent = address
+          ? `You were invited with ${address}: create the account with this address to join the course. Use a password with at least ${LIMITS.passwordMin} characters.`
+          : `Use a password with at least ${LIMITS.passwordMin} characters. No confirmation email is sent, so check the address.`
+      }
       else if (!forgotByHand) intro.textContent = 'Enter the email address of your account. If it has an account, a link to choose a new password is sent to it.'
       else {
         // No email can be sent from this site: a person sends the link (scripts/reset-link.ts).

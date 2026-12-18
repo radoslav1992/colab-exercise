@@ -1,4 +1,5 @@
 /** The small pages: privacy, account, new password, sign-in prompt, not found. */
+import { invitedAddress } from '../../shared/invite.ts'
 import { LIMITS, type Role } from '../../shared/limits.ts'
 import { api, type User } from '../api.ts'
 import { CONTROLLER_PLACEHOLDER, PRIVACY_UPDATED, privacySections } from '../legal.ts'
@@ -47,6 +48,18 @@ export function signInView(): View {
       el('h1', {}, ['Accounts are not available here']),
       el('p', {}, ['This copy of the site has no accounts (it has no database). The playground works as usual: notebooks run and are saved in this browser.']),
       el('p', { class: 'form-buttons' }, [link({ view: 'playground' }, 'Open the playground', 'button primary')]),
+    ])
+  }
+  // Somebody who followed the link of an invitation: the account has to be under the invited address.
+  const invited = invitedAddress(window.location.hash)
+  if (invited) {
+    return new StaticPage('You are invited', [
+      el('h1', {}, ['You are invited to a course']),
+      el('p', {}, [`The invitation is for ${invited}. Create an account with this address, or sign in if you already have one, and the course opens.`]),
+      el('p', { class: 'form-buttons' }, [
+        button('Create an account', () => void openAuthDialog('signup', 'student', invited), 'button primary'),
+        button('Sign in', () => void openAuthDialog('signin', 'student', invited)),
+      ]),
     ])
   }
   return new StaticPage('Sign in', [

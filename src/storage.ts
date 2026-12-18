@@ -175,3 +175,24 @@ export function savedTheme(): Theme | null {
 export function saveTheme(theme: Theme): void {
   write(THEME, theme)
 }
+
+// --- The course a teacher came to the assistant from ---------------------------------------------
+
+const ASSISTANT_COURSE = 'notebook-lab:assistant-course'
+
+/** Remember, for this tab, which course's page led to the assistant: "Make it an assignment" offers that course first. */
+export function rememberAssistantCourse(courseId: string): void {
+  try {
+    sessionStorage.setItem(ASSISTANT_COURSE, courseId)
+  } catch {
+    // Without storage the assistant offers the newest course, as it always did.
+  }
+}
+
+export function assistantCourse(): string | null {
+  try {
+    return sessionStorage.getItem(ASSISTANT_COURSE)
+  } catch {
+    return null
+  }
+}

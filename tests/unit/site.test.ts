@@ -276,7 +276,7 @@ describe('the Worker', () => {
     }
     await worker.scheduled({}, { ASSETS: assets, DB: db }, { waitUntil: (p: Promise<unknown>) => void waiting.push(p) })
     await Promise.all(waiting)
-    expect(statements.map((sql) => /DELETE FROM (\w+)/.exec(sql)?.[1])).toEqual(['sessions', 'password_resets', 'rate_limits'])
+    expect(statements.map((sql) => /DELETE FROM (\w+)/.exec(sql)?.[1])).toEqual(['sessions', 'password_resets', 'rate_limits', 'invitations'])
   })
 })
 

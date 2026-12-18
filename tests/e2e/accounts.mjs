@@ -131,6 +131,134 @@ export function register(suite, env) {
     { code: 'print("extra")', id: 'extra' },
   ])
 
+  suite.test('invitations: a teacher invites by email address, only an account under an invited address joins, and gets its own copy', async () => {
+    const tess = { name: 'Ines Inviter', email: 'ines@lab.test', password: 'teacher password', role: 'teacher' }
+    const teacherCtx = await context({ permissions: ['clipboard-read', 'clipboard-write'] })
+    const tp = await teacherCtx.newPage()
+    const teacherProblems = watch(tp)
+    await signUp(tp, tess)
+    await tp.getByLabel('Course name').fill('Python Saturday')
+    await tp.getByRole('button', { name: 'Create course' }).click()
+    await tp.waitForURL('**/course?id=*')
+    const courseId = new URL(tp.url()).searchParams.get('id')
+    assert((await tp.locator('.page-message').innerText()).includes('Invite your students by email'), 'a new course points to the invitations')
+
+    // An assignment made through the API, so that the invited student has a notebook to get a copy of.
+    const secret = await tp.evaluate((key) => localStorage.getItem(key), SECRET_KEY)
+    const call = async (method, path, body, raw) => {
+      const response = await teacherCtx.request.fetch(`${base}/api${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', [SESSION_HEADER]: secret },
+        data: raw ?? JSON.stringify(body ?? {}),
+      })
+      return { status: response.status(), body: await response.json() }
+    }
+    const created = await call('POST', `/courses/${courseId}/assignments`, { title: 'Warm-up' })
+    assertEqual(created.status, 201, 'the assignment')
+    assertEqual((await call('PUT', `/assignments/${created.body.id}/starter?version=1&name=warm-up.ipynb`, null, starter)).status, 200, 'its starter')
+    assertEqual((await call('PATCH', `/assignments/${created.body.id}`, { state: 'published' })).status, 200, 'published')
+
+    // --- Inviting -----------------------------------------------------------------------------------
+    await tp.reload()
+    const addresses = tp.getByLabel('Invite by email address')
+    await tp.locator('.invite-form button[type=submit]').click()
+    assertEqual(await tp.locator('.invite-form .form-error').innerText(), 'Enter at least one email address.', 'an empty list is refused on the page')
+    await addresses.fill('Ada Lovelace <ada.invited@lab.test>, ALAN.invited@lab.test\nnot-an-address@x; ines@lab.test')
+    await tp.locator('.invite-form button[type=submit]').click()
+    await tp.locator('.invited-table').waitFor()
+    const said = await tp.locator('.page-message').innerText()
+    assert(said.includes('2 addresses were invited.'), `two were invited: ${said}`)
+    assert(said.includes('your own address was left out') && said.includes('not-an-address@x is not an email address'), `the rest is explained: ${said}`)
+    const emailOn = (await tp.getByRole('button', { name: 'Send again' }).count()) > 0
+    assert(emailOn ? said.includes('2 invitation emails were sent') : said.includes('This site does not send email'), `what happened to the emails: ${said}`)
+    assertEqual(await tp.locator('.invited-table tbody th').allInnerTexts(), ['ada.invited@lab.test', 'alan.invited@lab.test'], 'the invited addresses, in lower case')
+    assertEqual(await tp.locator('#students h3').allInnerTexts(), ['Invited, not joined yet (2)', 'Joined (0)'], 'invited and joined are counted apart')
+    if (emailOn && env.emails) {
+      const mail = env.emails.findLast((m) => m.to === 'ada.invited@lab.test')
+      assert(mail && mail.text.includes(`${base}/course?id=${courseId}#invite=ada.invited%40lab.test`), 'the email has the link of the invitation')
+      assertEqual([mail.subject, mail.replyTo], ['Ines Inviter invites you to "Python Saturday" on Notebook Lab', 'ines@lab.test'], 'who invites, and where replies go')
+    } else {
+      assertEqual(await tp.locator('.invited-table tbody tr').first().locator('td').nth(1).innerText(), 'Not sent by this site', 'the table says that no email went out')
+    }
+    // The teacher's own mail program: one message, everybody in Bcc.
+    if (emailOn) await tp.locator('.invited details > summary').click()
+    const href = await tp.locator('.write-yourself a').getAttribute('href')
+    assert(href.startsWith('mailto:ines@lab.test?bcc=ada.invited@lab.test,alan.invited@lab.test&subject='), `the mail link: ${href.slice(0, 120)}`)
+    assert(decodeURIComponent(href).includes(`1. Open ${base}/course?id=${courseId}\n`), 'the message has the address of the course')
+    await tp.getByRole('button', { name: 'Copy the addresses' }).click()
+    await tp.locator('.page-message', { hasText: 'copied' }).waitFor()
+    assertEqual(await tp.evaluate(() => navigator.clipboard.readText()), 'ada.invited@lab.test, alan.invited@lab.test', 'the addresses can be copied')
+    // Invited people only.
+    await tp.getByRole('button', { name: 'Admit invited people only' }).click()
+    await tp.locator('.invite-open', { hasText: 'switched off' }).waitFor()
+    assertEqual(await tp.locator('section[data-join-open]').getAttribute('data-join-open'), 'false', 'joining by code is off')
+    await shot(tp, 'invite-teacher')
+    await noSidewaysScroll(tp, 'the course page with invitations')
+
+    // --- The invited person follows the link ---------------------------------------------------------
+    const adaCtx = await context()
+    const ap = await adaCtx.newPage()
+    const adaProblems = watch(ap)
+    await ap.goto(`${base}/course?id=${courseId}#invite=ada.invited%40lab.test`)
+    const dialog = ap.locator('dialog[open]')
+    await dialog.waitFor()
+    assertEqual(await dialog.locator('h2').innerText(), 'Create an account', 'the link opens sign-up')
+    assertEqual(await dialog.getByLabel('Email').inputValue(), 'ada.invited@lab.test', 'with the invited address filled in')
+    assertEqual(await ap.locator('main h1').innerText(), 'You are invited to a course', 'the page behind says why')
+    await dialog.getByLabel('Your name').fill('Ada Lovelace')
+    await dialog.getByLabel('Password').fill('student password')
+    await dialog.getByRole('button', { name: 'Create account' }).click()
+    await ap.getByRole('heading', { name: 'You are invited', exact: true }).waitFor()
+    assertEqual(await ap.locator('main h1').innerText(), 'Python Saturday', 'the invited person sees which course')
+    assertEqual(await ap.locator('main a[href*="assignment"]').count(), 0, 'and nothing inside it')
+    await shot(ap, 'invite-student')
+    await ap.getByRole('button', { name: 'Join course' }).click()
+    await ap.getByRole('link', { name: 'Warm-up' }).waitFor()
+    assertEqual(await ap.locator('.page-message').innerText(), 'You joined Python Saturday.', 'joined')
+    await ap.getByRole('link', { name: 'Warm-up' }).click()
+    await ap.locator('.cell').first().waitFor({ timeout: 60_000 })
+    assert((await ap.locator('.cell').first().innerText()).includes('Homework 1'), 'the student has a copy of the notebook')
+
+    // --- Somebody who signs up on their own finds the invitation on "My courses" ---------------------
+    const alanCtx = await context()
+    const lp = await alanCtx.newPage()
+    await signUp(lp, { name: 'Alan Turing', email: 'alan.invited@lab.test', password: 'student password', role: 'student' })
+    assertEqual(await lp.locator('.invitations h2').innerText(), 'You are invited to a course', 'the invitation is on "My courses"')
+    assertEqual(await lp.locator('.invitation-card .card-meta').innerText(), 'Ines Inviter invites you', 'with who invites')
+    await lp.getByRole('button', { name: 'Join Python Saturday' }).click()
+    await lp.waitForURL('**/course?id=*')
+    await lp.getByRole('link', { name: 'Warm-up' }).waitFor()
+
+    // --- Somebody who is not invited stays out, also with the link of somebody else -----------------
+    const eveCtx = await context()
+    const ep = await eveCtx.newPage()
+    await signUp(ep, { name: 'Eve Other', email: 'eve.other@lab.test', password: 'student password', role: 'student' })
+    assertEqual(await ep.locator('.invitations').count(), 0, 'no invitation for somebody else')
+    await ep.goto(`${base}/course?id=${courseId}#invite=ada.invited%40lab.test`)
+    await ep.getByRole('heading', { name: 'This invitation is for another address' }).waitFor()
+    assert((await ep.locator('main').innerText()).includes('you are signed in as eve.other@lab.test'), 'the page says which account is signed in')
+    await ep.goto(`${base}/course?id=${courseId}`)
+    await ep.getByRole('heading', { name: 'Not found' }).waitFor()
+
+    // --- The teacher sees who joined; a late addition; a withdrawn invitation -----------------------
+    await tp.reload()
+    await tp.locator('.roster').waitFor()
+    assertEqual(await tp.locator('.roster tbody th').allInnerTexts(), ['Ada Lovelace', 'Alan Turing'], 'both are in the course')
+    assertEqual(await tp.locator('.invited').count(), 0, 'nobody is left waiting')
+    await tp.getByLabel('Invite by email address').fill('late.comer@lab.test, ada.invited@lab.test')
+    await tp.locator('.invite-form button[type=submit]').click()
+    await tp.locator('.invited-table').waitFor()
+    const late = await tp.locator('.page-message').innerText()
+    assert(late.includes('1 address was invited.') && late.includes('ada.invited@lab.test is already in the course.'), `a late addition: ${late}`)
+    await tp.getByRole('button', { name: 'Withdraw' }).click()
+    await tp.locator('.page-message', { hasText: 'withdrawn' }).waitFor()
+    assertEqual(await tp.locator('.invited').count(), 0, 'the invitation is gone')
+
+    assertEqual(unexpected(teacherProblems), [], 'console problems of the teacher')
+    assertEqual(unexpected(adaProblems), [], 'console problems of the invited student')
+    for (const ctx of [teacherCtx, adaCtx, alanCtx, eveCtx]) await ctx.close()
+  })
+
   // What the long test below sets up, for the tests after it.
   const made = {}
 

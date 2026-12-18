@@ -29,6 +29,44 @@ export class RateLimiter {
     return (row?.count ?? 1) <= limit
   }
 
+  /**
+   * Count one hit for each key, in one statement. Resolves the keys that are still within the
+   * limit. At most 30 keys (three values each, and D1 binds at most 100 values a statement).
+   */
+  async hitEach(keys: string[], limit: number, windowMs: number): Promise<Set<string>> {
+    if (keys.length === 0) return new Set()
+    const t = this.now()
+    const rows = await this.db
+      .prepare(
+        `INSERT INTO rate_limits (key, count, reset_at) VALUES ${keys.map(() => '(?, 1, ?)').join(', ')}
+         ON CONFLICT(key) DO UPDATE SET
+           count = CASE WHEN rate_limits.reset_at <= ${t} THEN 1 ELSE rate_limits.count + 1 END,
+           reset_at = CASE WHEN rate_limits.reset_at <= ${t} THEN excluded.reset_at ELSE rate_limits.reset_at END
+         RETURNING key, count`,
+      )
+      .bind(...keys.flatMap((key) => [key, t + windowMs]))
+      .all<{ key: string; count: number }>()
+    return new Set(rows.results.filter((row) => row.count <= limit).map((row) => row.key))
+  }
+
+  /** Count `n` hits for `key` at once. Resolves how many of them are within the limit (the first ones). */
+  async take(key: string, n: number, limit: number, windowMs: number): Promise<number> {
+    if (n <= 0) return 0
+    const t = this.now()
+    const row = await this.db
+      .prepare(
+        `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           count = CASE WHEN rate_limits.reset_at <= ? THEN excluded.count ELSE rate_limits.count + excluded.count END,
+           reset_at = CASE WHEN rate_limits.reset_at <= ? THEN excluded.reset_at ELSE rate_limits.reset_at END
+         RETURNING count`,
+      )
+      .bind(key, n, t + windowMs, t, t)
+      .first<{ count: number }>()
+    const after = row?.count ?? n
+    return Math.max(0, Math.min(n, limit - (after - n)))
+  }
+
   /** Whether `key` has used up its limit, without counting a hit. */
   async blocked(key: string, limit: number): Promise<boolean> {
     const row = await this.db
