@@ -191,7 +191,7 @@ describe('the doodles', () => {
       expect(svg, file).not.toMatch(/\d\.\d{2,}/)
       expect(svg.length, file).toBeLessThan(6_000)
     }
-    // 39 drawings, one for each track among them.
+    // 42 drawings, one for each track among them.
     expect(total).toBeLessThan(60_000)
   })
 })

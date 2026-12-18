@@ -1116,6 +1116,18 @@ draw('wave', 240, 120, 233, (d) => {
   for (const [x, v] of samples) d.dot(x, v, 3)
 })
 
+// An agent for business data: a table of orders, and the one cell a question asks for.
+draw('table', 240, 120, 239, (d) => {
+  d.fill([[40, 20], [200, 20], [200, 42], [40, 42]], 'fy', [2, 2])
+  d.fill([[148, 64], [200, 64], [200, 84], [148, 84]], 'fb', [0, 0])
+  d.rect(40, 20, 160, 86, { roughness: 0.7 })
+  d.line(40, 42, 200, 42, { roughness: 0.4 })
+  d.line(40, 64, 200, 63, { roughness: 0.4, width: 1.4 })
+  d.line(40, 85, 200, 84, { roughness: 0.4, width: 1.4 })
+  d.line(94, 20, 94, 106, { roughness: 0.4, width: 1.4 })
+  d.line(148, 20, 148, 106, { roughness: 0.4, width: 1.4 })
+})
+
 mkdirSync(out, { recursive: true })
 for (const file of readdirSync(out)) if (file.endsWith('.svg')) rmSync(join(out, file))
 let total = 0
