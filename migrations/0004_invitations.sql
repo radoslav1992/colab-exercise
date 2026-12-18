@@ -8,6 +8,10 @@
 -- sent_at is when the last invitation email was handed to the mail service, and null when the
 -- site sends no email or the sending failed. The teacher then writes to the person.
 --
+-- This is migration 0004 although the folder has no 0003: the live database already records a
+-- 0003_plans.sql, from work that is not merged yet (the branch claude/ai-assignments), and two
+-- files with one number would be told apart by their names only.
+--
 -- Comments in this file contain no semicolons, so that any tool can split it into statements.
 
 CREATE TABLE IF NOT EXISTS invitations (

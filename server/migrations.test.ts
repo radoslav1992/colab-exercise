@@ -49,7 +49,7 @@ const totals = (db: DatabaseSync) =>
 
 describe('migrations', () => {
   it('are numbered files in order, as wrangler expects', () => {
-    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_invitations.sql'])
+    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
   })
 
   it('use only statements that are valid on their own and can run more than once', () => {
@@ -88,9 +88,9 @@ describe('migrations', () => {
 
   it('are recorded the way `wrangler d1 migrations apply` records them', () => {
     const db = new DatabaseSync(':memory:')
-    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_invitations.sql'])
+    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
     expect(migrate(db).applied).toEqual([])
-    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0003_invitations.sql'])
+    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
   })
 
   it('keep the notebook last in its table, so that lists do not read it', () => {

@@ -415,13 +415,13 @@ export function createApi(opts: ApiOptions) {
 
   /**
    * A read of the invitations table that answers `fallback` when the table is not there: a site
-   * whose code was deployed before migration 0003 was applied keeps working, without invitations.
+   * whose code was deployed before migration 0004 was applied keeps working, without invitations.
    */
   const invitationsOr = async <T>(fallback: T, read: () => Promise<T>): Promise<T> => {
     try {
       return await read()
     } catch (err) {
-      console.error('Invitations could not be read (is migration 0003 applied?):', err)
+      console.error('Invitations could not be read (is migration 0004 applied?):', err)
       return fallback
     }
   }
@@ -1043,8 +1043,8 @@ export function createApi(opts: ApiOptions) {
     try {
       known = await emailsOf(`SELECT email FROM invitations WHERE course_id = ? AND email IN (${marks})`)
     } catch (err) {
-      console.error('Invitations could not be read (is migration 0003 applied?):', err)
-      return fail(c, 503, 'Invitations are not set up on this site yet: its database needs an update (migration 0003). Until then, students join with the join code.')
+      console.error('Invitations could not be read (is migration 0004 applied?):', err)
+      return fail(c, 503, 'Invitations are not set up on this site yet: its database needs an update (migration 0004). Until then, students join with the join code.')
     }
     // People who joined and people who are invited share the places of the course.
     const taken =

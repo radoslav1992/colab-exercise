@@ -1465,7 +1465,7 @@ describe('invitations by email', () => {
       expect((await ada.call('POST', `/courses/${courseId}/accept`)).status).toBe(404)
       const res = await invite(['ada@example.edu'])
       expect(res.status).toBe(503)
-      expect(res.body.error).toContain('migration 0003')
+      expect(res.body.error).toContain('migration 0004')
       // Joining with the code works as before.
       await teacher.call('PATCH', `/courses/${courseId}`, { joinOpen: true })
       const joinCode = (await teacher.call('GET', `/courses/${courseId}`)).body.course.joinCode as string

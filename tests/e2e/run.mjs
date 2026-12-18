@@ -100,7 +100,7 @@ async function accountsSite() {
       return {
         site: { kind: 'worker', url: worker.url, passwordReset: false, resetLink: (email) => worker.resetLink(email) },
         noDatabase: { url: noDatabase.url },
-        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql', '0003_invitations.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
+        describe: `the Worker under wrangler dev with a local D1 database (${worker.url}); migrations applied by wrangler: ${['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'].filter((name) => worker.migration.includes(name)).join(', ') || '?'}`,
         close: async () => {
           await worker.close()
           await noDatabase.close()
