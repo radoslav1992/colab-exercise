@@ -446,4 +446,6 @@ Real agent tests work the same way, with three differences. A real model does no
 
 Look at what you now have: the loop, tools, memory, planning, schemas, guardrails, budgets, traces and tests. That is the working core of real agent frameworks. They add a real model, more tools and a lot of convenience, but underneath they do what your code does.
 
-To go on, build an agent of your own in the Playground, with tools for something you care about and a suite of cases from the start. Or run it on your own computer with a real model: replace `model` with a function that sends the messages to a chat API and returns the reply, and keep everything else.
+Two more tracks put these parts to work, each on one larger example: "An agent for business data", which answers questions about a table of orders, and "Agents that talk to each other", where agents of different teams find each other and share out a job.
+
+Or go on by yourself: build an agent of your own in the Playground, with tools for something you care about and a suite of cases from the start. You can also run it on your own computer with a real model: replace `model` with a function that sends the messages to a chat API and returns the reply, and keep everything else.

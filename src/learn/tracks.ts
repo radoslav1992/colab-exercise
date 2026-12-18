@@ -4,7 +4,7 @@
  *
  * The course starts from nothing (the first track assumes no Python at all), works up through
  * NumPy and machine learning to how language models, transformers, large pre-trained models,
- * diffusion and speech processing work, and ends with three tracks on building agents.
+ * diffusion and speech processing work, and ends with five tracks on building agents.
  */
 import type { Track } from './types.ts'
 
@@ -155,6 +155,20 @@ export const TRACKS: Track[] = [
     description: 'Tool schemas, guardrails, prompt injection, budgets, traces and tests: what it takes to let an agent loose.',
     doodle: 'shield',
     lessons: ['tool-schemas', 'guardrails', 'prompt-injection', 'budgets', 'tracing', 'testing-agents'],
+  },
+  {
+    id: 'data-agent',
+    title: 'An agent for business data',
+    description: 'A ReAct agent that answers questions about orders: tools described from their functions, a scratchpad, a query tool, checks, and tools in a chain.',
+    doodle: 'table',
+    lessons: ['tools-from-functions', 'scratchpad', 'query-tool', 'safe-queries', 'tool-chaining', 'ambiguous-questions'],
+  },
+  {
+    id: 'a2a',
+    title: 'Agents that talk to each other',
+    description: 'The ideas of the A2A protocol in small: agent cards, tasks and messages, an orchestrator that plans from the cards, chained results, retries.',
+    doodle: 'plane',
+    lessons: ['agent-cards', 'tasks-and-messages', 'dynamic-routing', 'output-chaining', 'retry-and-degrade'],
   },
 ]
 

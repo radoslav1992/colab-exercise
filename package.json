@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Learn Python and AI in the browser: 111 checked lessons from a first line of code to AI agents, plus course notebooks (Pyodide + WebGPU models) with assignments, a lesson tutor and a teachers' assistant.",
+  "description": "Learn Python and AI in the browser: 122 checked lessons from a first line of code to AI agents, plus course notebooks (Pyodide + WebGPU models) with assignments, a lesson tutor and a teachers' assistant.",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite",
