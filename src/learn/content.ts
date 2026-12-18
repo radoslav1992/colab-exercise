@@ -5,6 +5,7 @@
  * The module is only loaded by the pages that show lessons (src/app.ts imports it on demand).
  */
 import INDEX from 'virtual:lesson-index'
+import { setCourse } from './game.ts'
 import { parseLesson } from './parse.ts'
 import { LESSON_ORDER, TRACKS } from './tracks.ts'
 import type { Lesson, LessonInfo, Track } from './types.ts'
@@ -17,6 +18,9 @@ export { LESSON_ORDER, TRACKS }
 
 /** The lessons in course order. A lesson that is listed in a track but has no file is left out (a test keeps the two in step). */
 export const LESSONS: LessonInfo[] = LESSON_ORDER.flatMap((slug) => BY_SLUG.get(slug) ?? [])
+
+// The quests and badges about lessons and tracks need to know which there are (src/learn/game.ts).
+setCourse({ lessons: LESSONS, tracks: TRACKS })
 
 export function findLesson(slug: string): LessonInfo | null {
   return LESSON_ORDER.includes(slug) ? (BY_SLUG.get(slug) ?? null) : null

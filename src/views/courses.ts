@@ -10,7 +10,7 @@ import { badge, errorText, Page } from './page.ts'
 export class CoursesView extends Page {
   constructor(private readonly user: User) {
     super()
-    document.title = 'My courses · Notebook Lab'
+    document.title = 'My courses · Mind to Code'
     void this.refresh()
   }
 

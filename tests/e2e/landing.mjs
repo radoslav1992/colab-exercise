@@ -65,10 +65,11 @@ export function register(suite, env) {
     const html = await (await ctx.request.get(`${base}/`)).text()
     assert(html.length < 200_000, `the HTML is light (${html.length} bytes)`)
     assertExcludes(html, 'noindex', 'the landing page may be indexed')
-    assertExcludes(html, 'rel="canonical"', 'no canonical address: the domain is not known')
-    assert(!/(?:href|src|content)="https?:\/\//.test(html), 'no absolute addresses')
+    assertIncludes(html, '<link rel="canonical" href="https://mindtocode.com/" />', 'the canonical address is the domain')
+    assertIncludes(html, '<meta property="og:url" content="https://mindtocode.com/" />', 'and so is the address for a shared link')
+    assert(!/(?:href|src|content)="https?:\/\/(?!mindtocode\.com\/")/.test(html), 'no other absolute addresses')
     assertEqual((html.match(/<h1[\s>]/g) ?? []).length, 1, 'exactly one h1')
-    for (const part of ['<title>Notebook Lab: learn how AI works by building it, in your browser</title>', 'name="description"', 'property="og:title"', 'property="og:description"', 'Start the first lesson', 'The lessons', 'Go further: full notebooks with real models', 'How it works for a teacher', 'Plain facts', 'Got a join code?', 'No analytics, no tracking.']) {
+    for (const part of ['<title>Mind to Code: learn Python and AI by writing the code yourself</title>', 'name="description"', 'property="og:title"', 'property="og:description"', 'Start the first lesson', 'The lessons', 'Go further: full notebooks with real models', 'How it works for a teacher', 'Plain facts', 'Got a join code?', 'No analytics, no tracking.']) {
       assertIncludes(html, part, 'the content is in the HTML')
     }
     assertExcludes(html, '<!-- doodle:', 'every doodle was written into the page when it was built')
@@ -78,12 +79,13 @@ export function register(suite, env) {
     for (const path of ['/playground', '/courses', '/learn', '/lesson/tokens']) assertIncludes(await (await ctx.request.get(`${base}${path}`)).text(), 'name="robots" content="noindex"', `${path} stays out of search engines`)
     assertEqual((await ctx.request.get(`${base}/app`)).status(), 404, 'the app document has no address of its own')
 
-    // Fonts: Fraunces and Caveat, from this site only.
+    // Fonts: Inter for the text, JetBrains Mono for code, Fraunces for headlines and Caveat for notes, from this site only.
     const fonts = requests.filter((request) => request.resourceType() === 'font').map((request) => new URL(request.url()))
-    assertEqual(fonts.map((url) => url.pathname.replace(/-[\w-]{8}\.woff2$/, '.woff2')).sort(), ['/assets/caveat-latin-wght-normal.woff2', '/assets/fraunces-latin-opsz-normal.woff2'], 'two font files, latin only')
+    assertEqual(fonts.map((url) => url.pathname.replace(/-[\w-]{8}\.woff2$/, '.woff2')).sort(), ['/assets/caveat-latin-wght-normal.woff2', '/assets/fraunces-latin-opsz-normal.woff2', '/assets/inter-latin-wght-normal.woff2', '/assets/jetbrains-mono-latin-wght-normal.woff2'], 'four font files, latin only: the cyrillic ones load when a page has such text')
     assert(fonts.every((url) => url.origin === base), 'fonts come from this site')
     assert(requests.every((request) => new URL(request.url()).origin === base), 'everything comes from this site')
-    assertEqual(await page.evaluate(() => [document.fonts.check('600 40px Fraunces'), document.fonts.check('500 24px Caveat')]), [true, true], 'both fonts are loaded')
+    assertEqual(await page.evaluate(() => [document.fonts.check('600 40px Fraunces'), document.fonts.check('500 24px Caveat'), document.fonts.check('400 16px "Inter Variable"')]), [true, true, true], 'the fonts are loaded')
+    assertIncludes(await page.locator('.lede').evaluate((node) => getComputedStyle(node).fontFamily), 'Inter', 'the text is set in Inter')
     assertIncludes(await page.locator('h1').evaluate((node) => getComputedStyle(node).fontFamily), 'Fraunces', 'the headline is set in Fraunces')
     assertIncludes(await page.locator('.note').first().evaluate((node) => getComputedStyle(node).fontFamily), 'Caveat', 'the notes are handwritten')
     const small = await page.locator('.hand, .note, .step h3').evaluateAll((nodes) => nodes.map((node) => parseFloat(getComputedStyle(node, node.matches('.step h3') ? '::before' : null).fontSize)).filter((size) => size < 18))
@@ -156,11 +158,11 @@ export function register(suite, env) {
     await page.getByRole('button', { name: 'Switch to the dark theme' }).click()
     assertEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'dark')
     const [r, g, b] = (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).match(/\d+/g).map(Number)
-    assert(r + g + b < 150, 'the paper is dark')
+    assert(r + g + b < 150, `the paper is dark (${r}, ${g}, ${b})`)
     await page.reload()
     assertEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the choice is applied before the page is drawn again')
     await page.getByRole('link', { name: 'Start the first lesson' }).click()
-    await page.waitForSelector('.lesson-page .step')
+    await page.waitForSelector('.lesson .step')
     assertEqual(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app has the same theme')
     await page.getByRole('button', { name: 'Switch to the light theme' }).waitFor()
     await ctx.close()
@@ -351,12 +353,12 @@ export function register(suite, env) {
       seen.map((stop) => stop.text),
       [
         'Skip to the content',
-        'Notebook Lab',
+        'Mind to Code',
         'Learn',
         'Playground',
         'For teachers',
         'Sign in',
-        'Dark',
+        'Switch to the dark theme',
         'Start the first lesson',
         'All lessons',
         'Create a teacher account',
@@ -371,9 +373,10 @@ export function register(suite, env) {
         'Create a teacher account',
         'Create an account',
         'Sign in',
-        'Privacy',
-        'Learn',
+        'Course',
+        'Progress',
         'Playground',
+        'Privacy',
       ],
       'tab order',
     )
@@ -415,7 +418,7 @@ export function registerWithoutAccounts(suite, env, site) {
     assertEqual(await page.locator('.lesson-save-note').innerText(), 'Your progress is saved in this browser.', 'where progress is kept, without the offer of an account')
     assertEqual(await page.locator('.learn-teachers').count(), 0, 'and no word about teaching, which needs accounts')
     await page.locator('.lesson-card').getByRole('link', { name: LESSONS[0][0] }).click()
-    await page.waitForSelector('.lesson-page .step')
+    await page.waitForSelector('.lesson .step')
     assertEqual(new URL(page.url()).pathname, `/lesson/${LESSONS[0][1]}`, 'the first lesson')
     assertEqual(await page.getByRole('button', { name: /Sign in|Create a free account/ }).count(), 0, 'no account is offered in a lesson either')
     await ctx.close()

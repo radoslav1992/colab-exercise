@@ -19,6 +19,8 @@ export type Route =
   | { view: 'learn' }
   /** One lesson: its file name in /lessons without ".md". */
   | { view: 'lesson'; slug: string }
+  /** What a learner has done: level, streak, daily goal, badges and every track. */
+  | { view: 'progress' }
   | { view: 'courses' }
   | { view: 'course'; id: string }
   | { view: 'assignment'; id: string }
@@ -32,7 +34,7 @@ export type Route =
   | { view: 'not-found' }
 
 /** The pages of the app, which the build writes next to index.html. Keep in step with `parseRoute`. */
-export const PAGES = ['playground', 'learn', 'courses', 'course', 'assignment', 'starter', 'submission', 'assistant', 'account', 'privacy', 'reset'] as const
+export const PAGES = ['playground', 'learn', 'progress', 'courses', 'course', 'assignment', 'starter', 'submission', 'assistant', 'account', 'privacy', 'reset'] as const
 
 /** The lessons' pages, which the build also writes: "lesson/tokens" is the file lesson/tokens.html. */
 export const LESSON_PAGES: string[] = LESSON_ORDER.map((slug) => `lesson/${slug}`)
@@ -56,6 +58,8 @@ export function parseRoute(location: { pathname: string; search: string }): Rout
     }
     case '/learn':
       return { view: 'learn' }
+    case '/progress':
+      return { view: 'progress' }
     case '/courses':
       return { view: 'courses' }
     case '/course':

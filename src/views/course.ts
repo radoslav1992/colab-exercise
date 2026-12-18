@@ -52,7 +52,7 @@ export class CourseView extends Page {
       if (other) return other
       throw err
     }
-    document.title = `${data.course.name} · Notebook Lab`
+    document.title = `${data.course.name} · Mind to Code`
     return data.role === 'teacher' ? this.teacher(data) : data.role === 'invited' ? this.invited(data) : this.student(data)
   }
 

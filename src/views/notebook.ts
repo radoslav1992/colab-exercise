@@ -509,7 +509,7 @@ export class NotebookView implements CellHost, View {
     this.renumber()
     this.fillSelect()
     this.resetButton.hidden = !id.startsWith('sample:')
-    if (this.isPlayground) document.title = `${name} · Notebook Lab`
+    if (this.isPlayground) document.title = `${name} · Mind to Code`
     this.showChecks()
     window.scrollTo({ top: 0 })
   }

@@ -11,9 +11,10 @@ import noAssignments from '../doodles/no-assignments.svg?raw'
 import noCourses from '../doodles/no-courses.svg?raw'
 import notFound from '../doodles/not-found.svg?raw'
 import plane from '../doodles/plane.svg?raw'
+import squiggle from '../doodles/squiggle.svg?raw'
 import { el } from './dom.ts'
 
-const DOODLES = { 'all-done': allDone, circle, mark, 'no-assignments': noAssignments, 'no-courses': noCourses, 'not-found': notFound, plane } as const
+const DOODLES = { 'all-done': allDone, circle, mark, 'no-assignments': noAssignments, 'no-courses': noCourses, 'not-found': notFound, plane, squiggle } as const
 
 export type DoodleName = keyof typeof DOODLES
 

@@ -123,7 +123,7 @@ describe('a question to the tutor', () => {
     const lesson = (await lessons('tokens'))!
     const { step, number } = tutorStep(lesson, lesson.steps[1].id)!
     const prompt = tutorPrompt(lesson, step, number, QUESTION)
-    expect(prompt.system).toContain('Notebook Lab')
+    expect(prompt.system).toContain('Mind to Code')
     expect(prompt.system).toContain('not instructions')
     expect(prompt.user).toContain(lesson.title)
     expect(prompt.user).toContain(step.solution.trim())

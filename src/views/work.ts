@@ -72,7 +72,7 @@ export class WorkView implements View {
       },
     )
     this.root = this.remote.view.root
-    document.title = `${assignment.title} · Notebook Lab`
+    document.title = `${assignment.title} · Mind to Code`
     this.showMine()
   }
 

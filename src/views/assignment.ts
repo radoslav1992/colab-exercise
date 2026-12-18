@@ -70,7 +70,7 @@ export class TeacherAssignmentPage extends Page {
     if (loaded.role !== 'teacher') throw new Error('You no longer teach this course.')
     this.data = loaded
     const { assignment, course, students, counts } = loaded
-    document.title = `${assignment.title} · Notebook Lab`
+    document.title = `${assignment.title} · Mind to Code`
     const id = assignment.id
 
     // --- Head: title, state, what students see ---------------------------------------------------

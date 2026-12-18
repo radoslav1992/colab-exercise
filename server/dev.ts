@@ -27,7 +27,7 @@ const server = await startServer({
   assistant: assistantFromSettings(env),
   sendEmail: env.NO_EMAIL ? undefined : async (m) => console.log(`\n[email to ${m.to}] ${m.subject}\n\n${m.text}\n`),
 })
-console.log(`Notebook Lab ${withSite ? 'site and API' : 'API'} on ${server.url} (database: ${env.DATABASE_PATH ?? './.data/notebook-lab.db'})`)
+console.log(`Mind to Code ${withSite ? 'site and API' : 'API'} on ${server.url} (database: ${env.DATABASE_PATH ?? './.data/notebook-lab.db'})`)
 
 const stop = () => void server.close().then(() => process.exit(0))
 process.on('SIGINT', stop)
