@@ -44,10 +44,13 @@
     // marked notice while they are empty. Example: "Dr. A. Example, Example University" and
     // "a.example@example.edu".
     "CONTROLLER_NAME": "",
-    "CONTROLLER_CONTACT": ""
-    // With the email binding below, also set:
-    // "APP_URL": "https://<the site's address>",      used in the links inside emails
-    // "MAIL_FROM": "no-reply@<your sending domain>"   the sender of password reset and invitation emails
+    "CONTROLLER_CONTACT": "",
+    // The sender of password reset and invitation emails: an address on the domain that is set up
+    // for sending (see "send_email" below). Nobody reads this mailbox; replies to an invitation go
+    // to the teacher.
+    "MAIL_FROM": "no-reply@mindtocode.com"
+    // Optional, set in the dashboard: "APP_URL": "https://<the site's address>". Links inside
+    // emails then use it; without it they use the address the request came to.
     //
     // The tutor and the assistant, set in the dashboard (never here: a key is a secret):
     // "TUTOR_GATEWAY": "default"       the AI Gateway to ask through (it holds the credentials);
@@ -57,14 +60,14 @@
     // "ASSISTANT": "on"                switches the assistant on for teachers
     // "ASSISTANT_PER_USER": "10"       messages per teacher a day; ASSISTANT_PER_DAY for everyone
   },
-  // Password reset emails and invitations to a course (Cloudflare Email Service). Commented out
-  // because it needs a domain that uses Cloudflare DNS and is onboarded under Compute > Email
-  // Service > Email Sending in this Cloudflare account (and the Workers Paid plan), and none is
-  // known yet. Without this binding "Forgot password?" tells people to write to
-  // CONTROLLER_CONTACT (`npm run reset-link -- someone@example.edu` makes a link by hand), and a
-  // teacher who invites people by email sends the invitation from their own mail program: the
-  // course page has a button that opens it with the addresses and the text filled in.
-  // "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@<your sending domain>"] }],
+  // Password reset emails and invitations to a course, sent by Cloudflare Email Service from
+  // mindtocode.com, which is onboarded under Compute > Email Service > Email Sending in this
+  // Cloudflare account. The binding may send from MAIL_FROM only. Sending to any address needs the
+  // Workers Paid plan: on the free plan Cloudflare delivers only to addresses verified in the
+  // account. When an email cannot be sent, the course page says for which address and offers a
+  // button that opens the teacher's own mail program with the invitation filled in.
+  // Under `wrangler dev` the binding is simulated: emails are written to the console, not sent.
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["no-reply@mindtocode.com"] }],
   //
   // Pull-request previews (`wrangler preview`, Workers Builds) do not inherit the bindings above
   // and deliberately get no database, so a preview can never read or write real accounts. There

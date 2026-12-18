@@ -294,10 +294,10 @@ describe('wrangler.jsonc', () => {
     expect(config.triggers.crons[0]).toMatch(/^\d+ \d+ \* \* \*$/)
   })
 
-  it('leaves email off and the data controller as empty placeholders, never invented', () => {
-    expect(config.send_email).toBeUndefined()
-    expect(readFileSync('wrangler.jsonc', 'utf8')).toContain('// "send_email"')
-    expect(config.vars).toEqual({ CONTROLLER_NAME: '', CONTROLLER_CONTACT: '' })
+  it('sends email from one address on the onboarded domain, and leaves the data controller as empty placeholders, never invented', () => {
+    // The binding may send from the address in MAIL_FROM and from no other.
+    expect(config.send_email).toEqual([{ name: 'EMAIL', allowed_sender_addresses: ['no-reply@mindtocode.com'] }])
+    expect(config.vars).toEqual({ CONTROLLER_NAME: '', CONTROLLER_CONTACT: '', MAIL_FROM: 'no-reply@mindtocode.com' })
     // The tutor and the assistant are set in the dashboard, so a deploy keeps those settings.
     expect(config.ai).toEqual({ binding: 'AI' })
     expect(config.keep_vars).toBe(true)
