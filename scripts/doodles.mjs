@@ -1074,6 +1074,48 @@ draw('shield', 240, 120, 227, (d) => {
   )
 })
 
+// Large pre-trained models: one big model that is already trained, and the small part you add for your own task.
+draw('pretrained', 240, 120, 229, (d) => {
+  for (const y of [34, 52, 70]) d.line(8, y, 30, y - 1, { roughness: 0.5, width: 1.4 })
+  d.arrow(
+    [
+      [34, 53],
+      [42, 51],
+      [50, 53],
+    ],
+    { roughness: 0.4, head: 6 },
+  )
+  d.rect(58, 18, 100, 70, { double: true, roughness: 0.9 })
+  d.text(108, 48, 'pre-', { size: 23, anchor: 'middle' })
+  d.text(108, 72, 'trained', { size: 23, anchor: 'middle' })
+  d.arrow(
+    [
+      [163, 53],
+      [171, 51],
+      [179, 53],
+    ],
+    { roughness: 0.4, head: 6 },
+  )
+  d.fillRect(186, 36, 44, 34, 'fy', [2.5, 2.5])
+  d.rect(186, 36, 44, 34, { roughness: 0.8 })
+  d.text(208, 60, 'task', { size: 21, anchor: 'middle' })
+  d.line(60, 104, 156, 103, { cls: 'db', dash: '5 6', roughness: 0.4 })
+  d.text(108, 118, 'frozen', { size: 17, anchor: 'middle', cls: 'tb' })
+})
+
+// Sound as numbers: a wave, and the samples a microphone takes of it.
+draw('wave', 240, 120, 233, (d) => {
+  d.line(12, 60, 228, 59, { roughness: 0.4, width: 1.4 })
+  const y = (x) => 60 - 36 * Math.sin(((x - 16) / 104) * 2 * Math.PI) * (0.7 + 0.3 * Math.cos(((x - 16) / 208) * Math.PI))
+  const points = []
+  for (let x = 16; x <= 224; x += 13) points.push([x, y(x)])
+  d.curve(points, { cls: 'db', width: 2.4, roughness: 0.5 })
+  const samples = []
+  for (let x = 16; x <= 224; x += 26) samples.push([x, y(x)])
+  for (const [x, v] of samples) if (Math.abs(v - 60) > 4) d.line(x, 60, x, v, { roughness: 0.3, width: 1.4 })
+  for (const [x, v] of samples) d.dot(x, v, 3)
+})
+
 mkdirSync(out, { recursive: true })
 for (const file of readdirSync(out)) if (file.endsWith('.svg')) rmSync(join(out, file))
 let total = 0
