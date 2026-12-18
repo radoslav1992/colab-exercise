@@ -2,7 +2,8 @@
  * Cloudflare Workers entry. Static files are served straight from the assets (wrangler.jsonc sends
  * only /api/* here); /api/* runs the same API as the Node server, backed by D1.
  */
-import { createApi, type Api, type OutgoingEmail, type PublicConfig } from '../server/app.ts'
+import { createApi, type Api, type PublicConfig } from '../server/app.ts'
+import { cloudflareMailer, type EmailBinding } from '../server/cloudflare-mail.ts'
 import { lessonsFromAssets } from '../server/lesson-assets.ts'
 import type { SqlDb } from '../server/sql.ts'
 import { sweepExpired } from '../server/sweep.ts'
@@ -11,10 +12,6 @@ import { assistantFromSettings, tutorFromSettings, type AiBinding } from '../ser
 /** The parts of Cloudflare's bindings that are used here. */
 interface AssetsBinding {
   fetch(request: Request): Promise<Response>
-}
-
-interface EmailBinding {
-  send(message: { from: { name: string; email: string }; to: string; replyTo?: string; subject: string; text: string; html: string }): Promise<unknown>
 }
 
 interface ExecutionContextLike {
@@ -55,15 +52,6 @@ export interface Env {
 
 const JSON_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 
-function mailer(env: Env): ((message: OutgoingEmail) => Promise<void>) | undefined {
-  const binding = env.EMAIL
-  const from = env.MAIL_FROM
-  if (!binding || !from) return undefined
-  return async (m) => {
-    await binding.send({ from: { name: m.fromName ?? 'Notebook Lab', email: from }, to: m.to, ...(m.replyTo && { replyTo: m.replyTo }), subject: m.subject, text: m.text, html: m.html })
-  }
-}
-
 const apis = new Map<boolean, { db: SqlDb; api: Api }>()
 
 /** The API for this database. `secure` is false only under `wrangler dev`, which serves plain http on localhost. */
@@ -75,7 +63,7 @@ function apiFor(env: Env, db: SqlDb, secure: boolean): Api {
       api: createApi({
         db,
         secureCookies: secure,
-        sendEmail: mailer(env),
+        sendEmail: cloudflareMailer(env.EMAIL, env.MAIL_FROM),
         appUrl: env.APP_URL,
         controllerName: env.CONTROLLER_NAME,
         controllerContact: env.CONTROLLER_CONTACT,

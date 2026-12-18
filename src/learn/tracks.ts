@@ -3,8 +3,8 @@
  * (the lesson's address is /lesson/<name>). A test checks that every file is listed once.
  *
  * The course starts from nothing (the first track assumes no Python at all), works up through
- * NumPy and machine learning to how language models, transformers and diffusion work, and ends
- * with three tracks on building agents.
+ * NumPy and machine learning to how language models, transformers, large pre-trained models,
+ * diffusion and speech processing work, and ends with three tracks on building agents.
  */
 import type { Track } from './types.ts'
 
@@ -87,11 +87,32 @@ export const TRACKS: Track[] = [
     lessons: ['positions', 'causal-mask', 'multi-head-attention', 'residuals-and-layer-norm', 'transformer-block', 'generate-text'],
   },
   {
+    id: 'pretrained',
+    title: 'Large pre-trained models',
+    description: 'How GPT and BERT learn from plain text, how big they are, and how to adapt one to your own task: frozen features, fine-tuning and LoRA.',
+    doodle: 'pretrained',
+    lessons: ['labels-for-free', 'encoders-and-decoders', 'counting-parameters', 'frozen-features', 'fine-tuning', 'lora'],
+  },
+  {
     id: 'diffusion',
     title: 'Diffusion: pictures out of noise',
     description: 'How image generators work: add noise step by step, learn to take it away, then start from pure noise.',
     doodle: 'diffusion',
     lessons: ['adding-noise', 'noise-schedule', 'predicting-noise', 'denoising-step', 'sampling-loop'],
+  },
+  {
+    id: 'sound',
+    title: 'Sound as numbers',
+    description: 'What a microphone records and how a speech model sees it: samples, frames, the spectrum, the spectrogram and mel features.',
+    doodle: 'wave',
+    lessons: ['sound-waves', 'frames-and-energy', 'spectrum', 'spectrogram', 'mel-features'],
+  },
+  {
+    id: 'speech-apps',
+    title: 'Speech applications',
+    description: 'Small versions of what speech technology does: find speech, measure pitch, spot a word, decode a recognizer, score a transcript, make a vowel.',
+    doodle: 'speech-to-text',
+    lessons: ['voice-activity', 'pitch', 'keyword-spotting', 'ctc-decoding', 'word-error-rate', 'speech-synthesis'],
   },
   {
     id: 'evaluation',
