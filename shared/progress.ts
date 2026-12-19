@@ -24,6 +24,16 @@ export interface LessonProgress {
   completedAt?: number
   /** When the lesson was last restarted. A merge drops steps and code from a copy that does not know of it. */
   restartedAt?: number
+  /** Whether the lesson was finished the first time without a hint or a shown answer. Set once, when it is finished. */
+  perfect?: boolean
+  /** XP this lesson has earned (the rules are in src/learn/game.ts). It only grows, and a restart keeps it. */
+  xp?: number
+}
+
+/** How many steps a day somebody aims for, and when they chose it: the newest choice wins a merge. */
+export interface DailyGoal {
+  steps: number
+  at: number
 }
 
 export interface CourseProgress {
@@ -32,6 +42,15 @@ export interface CourseProgress {
   lessons: Record<string, LessonProgress>
   /** When all progress was last erased (0 = never). The copy with the newest reset wins a merge whole. */
   resetAt: number
+  /**
+   * What the streak, the daily goal and the daily quests are worked out from (shared/game.ts).
+   * All three are left out while they are empty, so progress from before they existed is still whole.
+   */
+  /** Steps solved per day, "YYYY-MM-DD" (the learner's own calendar) to a count. A merge keeps the larger count. */
+  activity?: Record<string, number>
+  goal?: DailyGoal
+  /** Daily quests that were completed, day to their names (sorted). Their XP counts, so they are never taken back. */
+  quests?: Record<string, string[]>
 }
 
 export const EMPTY_PROGRESS: CourseProgress = { version: 1, lessons: {}, resetAt: 0 }
@@ -45,10 +64,23 @@ export const PROGRESS_LIMITS = {
   code: 20_000,
   /** The stored progress of one account, as JSON, in UTF-8 bytes. */
   bytes: 400_000,
+  /** Days kept in the activity log and in the list of completed quests: the newest ones (four years). */
+  days: 1500,
+  /** The largest count for one day, and the most quests for one day. */
+  stepsPerDay: 2000,
+  /** The most XP one lesson can hold: far above what its steps and bonuses can earn. */
+  xpPerLesson: 5000,
+  questsPerDay: 12,
 } as const
+
+/** The daily goals somebody can choose, in steps a day. */
+export const DAILY_GOALS = [3, 5, 10, 20] as const
+export const DEFAULT_GOAL = 5
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const QUEST_ID = /^[a-z0-9][a-z0-9-]{0,23}$/
 
 // --- Merging --------------------------------------------------------------------------------------
 
@@ -99,6 +131,41 @@ function mergeLesson(a: LessonProgress | undefined, b: LessonProgress | undefine
   if (startedAt !== undefined) out.startedAt = startedAt
   if (completedAt !== undefined) out.completedAt = completedAt
   if (ra || rb) out.restartedAt = Math.max(ra, rb)
+  // Finished without help on either device is finished without help.
+  if (a.perfect || b.perfect) out.perfect = true
+  else if (a.perfect === false || b.perfect === false) out.perfect = false
+  if (a.xp !== undefined || b.xp !== undefined) out.xp = Math.max(a.xp ?? 0, b.xp ?? 0)
+  return out
+}
+
+/** The newest `limit` days of a log, by the day's name. */
+function newestDays<T>(log: Record<string, T>, limit: number): Record<string, T> {
+  const days = Object.keys(log).sort()
+  if (days.length <= limit) return log
+  return Object.fromEntries(days.slice(-limit).map((day) => [day, log[day]]))
+}
+
+/** The extras of two copies, combined: the larger count of each day, every completed quest, the newest goal. */
+function mergeExtras(a: CourseProgress, b: CourseProgress): Pick<CourseProgress, 'activity' | 'goal' | 'quests'> {
+  const out: Pick<CourseProgress, 'activity' | 'goal' | 'quests'> = {}
+  if (a.activity || b.activity) {
+    const activity: Record<string, number> = {}
+    for (const day of [...new Set([...Object.keys(a.activity ?? {}), ...Object.keys(b.activity ?? {})])].sort()) {
+      activity[day] = Math.max(a.activity?.[day] ?? 0, b.activity?.[day] ?? 0)
+    }
+    out.activity = newestDays(activity, PROGRESS_LIMITS.days)
+  }
+  if (a.quests || b.quests) {
+    const quests: Record<string, string[]> = {}
+    for (const day of [...new Set([...Object.keys(a.quests ?? {}), ...Object.keys(b.quests ?? {})])].sort()) {
+      quests[day] = [...new Set([...(a.quests?.[day] ?? []), ...(b.quests?.[day] ?? [])])].sort().slice(0, PROGRESS_LIMITS.questsPerDay)
+    }
+    out.quests = newestDays(quests, PROGRESS_LIMITS.days)
+  }
+  const ga = a.goal
+  const gb = b.goal
+  const goal = !ga ? gb : !gb ? ga : gb.at > ga.at || (gb.at === ga.at && gb.steps > ga.steps) ? gb : ga
+  if (goal) out.goal = goal
   return out
 }
 
@@ -113,7 +180,7 @@ export function mergeProgress(a: CourseProgress, b: CourseProgress): CourseProgr
   for (const slug of [...new Set([...Object.keys(a.lessons), ...Object.keys(b.lessons)])].sort()) {
     lessons[slug] = mergeLesson(a.lessons[slug], b.lessons[slug])
   }
-  return { version: 1, lessons, resetAt: a.resetAt }
+  return { version: 1, lessons, resetAt: a.resetAt, ...mergeExtras(a, b) }
 }
 
 /** Whether two copies hold the same progress, whatever the order of their keys. */
@@ -136,9 +203,19 @@ export function canonical(p: CourseProgress): string {
       ...(l.startedAt !== undefined && { startedAt: l.startedAt }),
       ...(l.completedAt !== undefined && { completedAt: l.completedAt }),
       ...(l.restartedAt !== undefined && { restartedAt: l.restartedAt }),
+      ...(l.perfect !== undefined && { perfect: l.perfect }),
+      ...(l.xp !== undefined && { xp: l.xp }),
     }
   }
-  return JSON.stringify({ version: 1, lessons, resetAt: p.resetAt })
+  const sorted = <T>(log: Record<string, T>) => Object.fromEntries(Object.keys(log).sort().map((day) => [day, log[day]]))
+  return JSON.stringify({
+    version: 1,
+    lessons,
+    resetAt: p.resetAt,
+    ...(p.activity && { activity: sorted(p.activity) }),
+    ...(p.goal && { goal: { steps: p.goal.steps, at: p.goal.at } }),
+    ...(p.quests && { quests: sorted(p.quests) }),
+  })
 }
 
 // --- Checking what comes from outside ---------------------------------------------------------------
@@ -189,9 +266,32 @@ export function sanitizeProgress(input: unknown): CourseProgress | null {
     if (startedAt) lesson.startedAt = startedAt
     if (completedAt) lesson.completedAt = completedAt
     if (restartedAt) lesson.restartedAt = restartedAt
+    if (typeof raw.perfect === 'boolean' && completedAt) lesson.perfect = raw.perfect
+    if (typeof raw.xp === 'number') lesson.xp = count(raw.xp, PROGRESS_LIMITS.xpPerLesson)
     lessons[slug] = lesson
   }
-  return { version: 1, lessons, resetAt: count(input.resetAt, 1e14) }
+  const out: CourseProgress = { version: 1, lessons, resetAt: count(input.resetAt, 1e14) }
+  if (isRecord(input.activity)) {
+    const activity: Record<string, number> = {}
+    for (const [day, raw] of entries(input.activity, PROGRESS_LIMITS.days * 2)) {
+      const steps = count(raw, PROGRESS_LIMITS.stepsPerDay)
+      if (DAY.test(day) && steps > 0) activity[day] = steps
+    }
+    if (Object.keys(activity).length) out.activity = newestDays(activity, PROGRESS_LIMITS.days)
+  }
+  if (isRecord(input.quests)) {
+    const quests: Record<string, string[]> = {}
+    for (const [day, raw] of entries(input.quests, PROGRESS_LIMITS.days * 2)) {
+      if (!DAY.test(day) || !Array.isArray(raw)) continue
+      const ids = [...new Set(raw.filter((id): id is string => typeof id === 'string' && QUEST_ID.test(id)))].sort().slice(0, PROGRESS_LIMITS.questsPerDay)
+      if (ids.length) quests[day] = ids
+    }
+    if (Object.keys(quests).length) out.quests = newestDays(quests, PROGRESS_LIMITS.days)
+  }
+  if (isRecord(input.goal) && (DAILY_GOALS as readonly number[]).includes(input.goal.steps as number)) {
+    out.goal = { steps: input.goal.steps as number, at: count(input.goal.at, 1e14) }
+  }
+  return out
 }
 
 /**
@@ -208,7 +308,7 @@ export function fitForSync(p: CourseProgress, maxBytes: number = PROGRESS_LIMITS
   drafts.sort((a, b) => a.at - b.at || (a.slug + a.id < b.slug + b.id ? -1 : 1))
   const lessons: Record<string, LessonProgress> = {}
   for (const [slug, lesson] of Object.entries(p.lessons)) lessons[slug] = { ...lesson, code: { ...lesson.code } }
-  const out: CourseProgress = { version: 1, lessons, resetAt: p.resetAt }
+  const out: CourseProgress = { ...p, lessons }
   for (const draft of drafts) {
     delete out.lessons[draft.slug].code[draft.id]
     if (size(out) <= maxBytes) break

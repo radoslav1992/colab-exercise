@@ -176,7 +176,7 @@ export function register(suite, env) {
     if (emailOn && env.emails) {
       const mail = env.emails.findLast((m) => m.to === 'ada.invited@lab.test')
       assert(mail && mail.text.includes(`${base}/course?id=${courseId}#invite=ada.invited%40lab.test`), 'the email has the link of the invitation')
-      assertEqual([mail.subject, mail.replyTo], ['Ines Inviter invites you to "Python Saturday" on Notebook Lab', 'ines@lab.test'], 'who invites, and where replies go')
+      assertEqual([mail.subject, mail.replyTo], ['Ines Inviter invites you to "Python Saturday" on Mind to Code', 'ines@lab.test'], 'who invites, and where replies go')
     } else {
       assertEqual(await tp.locator('.invited-table tbody tr').first().locator('td').nth(1).innerText(), 'Not sent by this site', 'the table says that no email went out')
     }
@@ -302,7 +302,7 @@ export function register(suite, env) {
     // From there, and from the brand, the start is the landing page: a document of its own.
     await page.getByRole('link', { name: 'Go to the start' }).click()
     await page.waitForURL(`${base}/`)
-    await page.getByRole('heading', { level: 1, name: /Learn how AI works/ }).waitFor()
+    await page.getByRole('heading', { level: 1, name: /From an idea in your mind/ }).waitFor()
     await ctx.close()
   })
 
@@ -893,7 +893,7 @@ print("RESULTS" + json.dumps(results))
         }),
       )
     }
-    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Notebook Lab', 'Learn', 'My courses', 'Playground', 'Tess Teacher', 'Dark', 'My courses', 'Copy', 'New code'], 'tab order')
+    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Mind to Code', 'Learn', 'My courses', 'Playground', 'Tess Teacher', 'Dark', 'My courses', 'Copy', 'New code'], 'tab order')
     assert(seen.every((s) => s.outline), `every focused element shows a focus outline (${JSON.stringify(seen.filter((s) => !s.outline))})`)
     // A dialog takes the keyboard, and Escape closes it.
     await teacherPage.getByRole('button', { name: 'New code' }).click()

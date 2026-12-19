@@ -41,7 +41,7 @@ export class StarterView implements View {
   }
 
   private describe(title: string, state: string, courseId: string): void {
-    document.title = `Starter: ${title} · Notebook Lab`
+    document.title = `Starter: ${title} · Mind to Code`
     this.title.textContent = `Starter notebook: ${title}`
     this.crumbs.replaceChildren(
       link({ view: 'courses' }, 'My courses'),

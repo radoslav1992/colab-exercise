@@ -112,7 +112,7 @@ export class ReviewView implements View {
       downloadText: () => original,
     })
     this.root = this.view.root
-    document.title = `${student.name}: ${assignment.title} · Notebook Lab`
+    document.title = `${student.name}: ${assignment.title} · Mind to Code`
     this.view.show(notebookFromObject(data.notebook), `${safeFileName(student.name)}.ipynb`)
     this.view.showSave('unsaved', 'Review copy: changes are not saved')
   }

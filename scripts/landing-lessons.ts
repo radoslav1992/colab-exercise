@@ -1,6 +1,7 @@
 /**
  * Writes the list of lessons on the landing page (index.html, the <ul class="track-list"> in the
- * section "The lessons") from src/learn/tracks.ts and the titles in /lessons. Run it after adding,
+ * section "The lessons") from src/learn/tracks.ts and the titles in /lessons, and the numbers of
+ * tracks and lessons where the page states them (the comments "count:tracks" and "count:lessons"). Run it after adding,
  * renaming or moving a lesson: `npm run landing`. A test (tests/unit/site.test.ts) fails while the
  * page and the course disagree.
  */
@@ -37,5 +38,8 @@ const items = TRACKS.map((track) => {
 })
 
 const list = `<ul class="track-list">\n${items.join('\n')}\n${indent}`
-writeFileSync('index.html', page.slice(0, start) + list + page.slice(end))
+// The numbers the page states in words: "<!-- count:lessons -->122<!-- /count --> interactive lessons".
+const counts: Record<string, number> = { tracks: TRACKS.length, lessons: number - 1 }
+const written = (page.slice(0, start) + list + page.slice(end)).replace(/<!-- count:(tracks|lessons) -->\d+<!-- \/count -->/g, (_match, name: string) => `<!-- count:${name} -->${counts[name]}<!-- /count -->`)
+writeFileSync('index.html', written)
 console.log(`${TRACKS.length} tracks and ${number - 1} lessons written to index.html.`)

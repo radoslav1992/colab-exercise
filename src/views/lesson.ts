@@ -1,8 +1,10 @@
 /**
- * A lesson of the self-paced course (/lesson/<name>): its introduction, then its steps one at a
- * time. A step has a few lines of Python to complete; "Run" runs them in this tab and then runs
- * the step's check with the learner's variables. A step that passes is done, and the next one
- * appears below it.
+ * A lesson of the self-paced course (/lesson/<name>), laid out like a lesson of Cell by Cell: on
+ * the left what to do (the introduction, then every step on a numbered line, with hints and the
+ * tutor under the one being worked on), on the right where it is done (the code of the steps as
+ * the cells of a small notebook). A step has a few lines of Python to complete; "Run" runs them
+ * in this tab and then runs the step's check with the learner's variables. A step that passes is
+ * done, and the next one opens: its text on the left, its cell on the right.
  *
  * Python is one worker per lesson, as on the notebook page, so later steps use what earlier ones
  * defined. After a reload the memory is empty: before the first run, the lesson's setup and the
@@ -12,8 +14,9 @@ import type { EditorView } from '@codemirror/view'
 import { TUTOR_LIMITS, type TutorStatus } from '../../shared/tutor.ts'
 import { api, ApiError } from '../api.ts'
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
-import { lessonNumber, LESSONS, loadLesson, nextLesson, trackOf } from '../learn/content.ts'
-import { completeStep, lessonProgress, noteAnswerShown, noteHint, onProgress, restartLesson, saveCode, startLesson } from '../learn/store.ts'
+import { findLesson, lessonNumber, LESSON_ORDER, LESSONS, loadLesson, nextLesson, trackOf } from '../learn/content.ts'
+import { levelInfo, totalXp, type Help } from '../learn/game.ts'
+import { completeStep, getProgress, getSyncState, lessonProgress, noteAnswerShown, noteHint, onProgress, restartLesson, saveCode, startLesson, type StepReward } from '../learn/store.ts'
 import { CHECK_PRELUDE, type Lesson, type Step } from '../learn/types.ts'
 import { renderMarkdown } from '../notebook/markdown.ts'
 import type { Output } from '../notebook/ipynb.ts'
@@ -22,8 +25,9 @@ import { Runtime, type RuntimeState } from '../runtime/client.ts'
 import type { RunError, Status } from '../runtime/protocol.ts'
 import { openAuthDialog } from '../ui/auth.ts'
 import { button, el, uid } from '../ui/dom.ts'
+import { bar, levelBar } from '../ui/game.ts'
 import { createEditor } from '../ui/editor.ts'
-import { icon } from '../ui/icons.ts'
+import { icon, type IconName } from '../ui/icons.ts'
 import { renderOutput } from '../ui/output.ts'
 import type { View } from './notebook.ts'
 
@@ -40,27 +44,53 @@ function markdown(source: string, className: string): HTMLElement {
   return node
 }
 
-/** One step on the page. */
+/** A button with an icon before its words. */
+function iconButton(name: IconName, label: string, onClick: () => void, className = 'button small'): HTMLButtonElement {
+  const node = el('button', { type: 'button', class: className }, [icon(name), label])
+  node.addEventListener('click', onClick)
+  return node
+}
+
+/** The first sentence of a step's text, as plain words: what a step that is still to come shows. */
+function teaser(source: string): string {
+  const holder = document.createElement('div')
+  holder.innerHTML = renderMarkdown(source)
+  const text = (holder.querySelector('p')?.textContent ?? holder.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const end = text.search(/[.!?:](\s|$)/)
+  const first = end > 20 ? text.slice(0, end + 1) : text
+  return first.length > 110 ? `${first.slice(0, 107).trimEnd()}…` : first
+}
+
+/**
+ * One step that is done or being worked on. It is in two places: `root` is its entry on the line
+ * of steps (what to do, hints, the tutor, the answer), `cell` is its code in the workspace (the
+ * editor, "Run", the verdict and what the code printed).
+ */
 class StepView {
   readonly root = el('li', { class: 'step' })
+  readonly cell = el('li', { class: 'work-cell' })
   private editor: EditorView | null = null
+  private readonly marker = el('span', { class: 'step-marker' })
   private readonly editorHost = el('div', { class: 'step-editor cell-editor' })
   private readonly outputs = el('div', { class: 'step-outputs cell-outputs' })
   private readonly feedback = el('div', { class: 'step-feedback' })
+  private readonly successEl = el('div', { class: 'step-success' })
+  private readonly work = el('div', { class: 'step-work' })
   private readonly hintsEl = el('ol', { class: 'step-hints' })
   private readonly answerEl = el('div', { class: 'step-answer' })
   private readonly actions = el('div', { class: 'step-actions' })
+  private readonly cellActions = el('div', { class: 'cell-actions' })
   private readonly runButton = el('button', { type: 'button', class: 'button primary step-run' })
-  private readonly hintButton = button('Hint', () => this.showHint())
-  private readonly answerButton = button('Show answer', () => this.showAnswer())
-  private readonly resetButton = button('Start this step again', () => this.resetCode())
-  private readonly tutorButton = button('Ask the tutor', () => this.toggleTutor(), 'button step-ask')
+  private readonly hintButton = iconButton('bulb', 'Hint', () => this.showHint())
+  private readonly answerButton = iconButton('eye', 'Show answer', () => this.showAnswer())
+  private readonly resetButton = iconButton('restart', 'Start this step again', () => this.resetCode(), 'button small ghost')
+  private readonly tutorButton = iconButton('chat', 'Ask the tutor', () => this.toggleTutor(), 'button small step-ask')
   /** "Ask the tutor": a question box, and the tutor's replies under it. */
   private readonly tutorEl = el('div', { class: 'step-tutor' })
   private readonly tutorNote = el('p', { class: 'step-tutor-note' })
   private readonly tutorForm = el('form', { class: 'step-tutor-form' })
   private readonly tutorInput = el('input', { type: 'text', class: 'step-tutor-input', maxLength: TUTOR_LIMITS.question, autocomplete: 'off', placeholder: 'What is wrong here? (or ask your own question)' })
-  private readonly tutorSend = el('button', { type: 'submit', class: 'button primary' }, ['Ask'])
+  private readonly tutorSend = el('button', { type: 'submit', class: 'button primary small' }, ['Ask'])
   private readonly tutorReplies = el('div', { class: 'step-tutor-replies' })
   private tutorOpen = false
   private tutorBusy = false
@@ -68,6 +98,9 @@ class StepView {
   private lastFeedback = ''
   private lastOutput = ''
   private hintsShown = 0
+  /** Whether the learner had a hint, a word from the tutor, or the answer for this step: it decides what the step earns. */
+  private helped = false
+  private answerShown = false
   private streamEl: HTMLPreElement | null = null
   private streamName = ''
   private outputChars = 0
@@ -84,23 +117,34 @@ class StepView {
     const saved = lessonProgress(lesson.slug).code[step.id]?.text
     this.code = saved ?? step.starter
     this.root.dataset.step = step.id
+    this.cell.dataset.step = step.id
+    this.marker.setAttribute('aria-hidden', 'true')
     const heading = el('h2', { class: 'step-title' }, [`Step ${number} of ${lesson.steps.length}`])
     this.feedback.setAttribute('role', 'status')
     this.outputs.setAttribute('role', 'group')
     this.outputs.setAttribute('aria-label', `Output of step ${number}`)
     this.runButton.addEventListener('click', () => this.host.run(this))
-    this.actions.append(this.runButton, this.hintButton, this.tutorButton, this.answerButton, this.resetButton)
+    this.actions.append(this.hintButton, this.tutorButton, this.answerButton)
     this.answerEl.hidden = true
     this.buildTutor()
-    // What the code printed comes right under the verdict; hints, the tutor and the answer follow.
-    this.root.append(heading, markdown(step.text, 'step-text'), this.editorHost, this.actions, this.feedback, this.outputs, this.hintsEl, this.tutorEl, this.answerEl)
+    // On the line of steps: what to do, then the help. In the workspace: the code, its verdict and what it printed.
+    this.work.append(this.hintsEl, this.tutorEl, this.answerEl, this.actions)
+    this.root.append(this.marker, el('div', { class: 'step-body' }, [heading, markdown(step.text, 'step-text'), this.successEl, this.work]))
+    this.cellActions.append(this.runButton, this.resetButton)
+    const label = el('span', { class: 'cell-label' }, [`[${number}]`])
+    label.setAttribute('aria-hidden', 'true')
+    this.cell.append(el('div', { class: 'cell-side' }, [label]), el('div', { class: 'cell-main' }, [this.editorHost, this.cellActions, this.feedback, this.outputs]))
+    this.cell.setAttribute('aria-label', `Code of step ${number}`)
     this.render()
   }
 
   /** Draw the parts that differ between a step that is being worked on and one that is done. */
   private render(): void {
-    this.root.classList.toggle('is-done', this.done)
-    this.root.classList.toggle('is-current', !this.done)
+    for (const node of [this.root, this.cell]) {
+      node.classList.toggle('is-done', this.done)
+      node.classList.toggle('is-current', !this.done)
+    }
+    this.marker.replaceChildren(this.done ? icon('check') : String(this.number))
     this.editor?.destroy()
     this.editorHost.replaceChildren()
     this.editor = createEditor(this.editorHost, {
@@ -115,11 +159,14 @@ class StepView {
       onRun: () => this.host.run(this),
       onEscape: () => this.runButton.focus(),
     })
-    this.actions.hidden = this.done
+    this.work.hidden = this.done
+    this.cellActions.hidden = this.done
     this.hintsEl.hidden = this.done || this.hintsShown === 0
+    this.successEl.hidden = !this.done || !this.step.success
     if (this.done) {
       this.answerEl.hidden = true
-      this.showFeedback('ok', this.step.success ? `**Correct.** ${this.step.success}` : '**Correct.**')
+      if (this.step.success) this.successEl.replaceChildren(markdown(this.step.success, 'step-success-text'))
+      if (!this.feedback.classList.contains('is-ok')) this.showFeedback('ok', '**Correct.**')
     }
     this.setRunning(false)
     this.drawTutor()
@@ -135,7 +182,7 @@ class StepView {
       void this.askTutor()
     })
     this.tutorReplies.setAttribute('aria-live', 'polite')
-    this.tutorEl.append(el('p', { class: 'step-tutor-title' }, ['Ask the tutor']), this.tutorNote, this.tutorForm, this.tutorReplies)
+    this.tutorEl.append(el('p', { class: 'step-tutor-title' }, [icon('chat'), 'Ask the tutor']), this.tutorNote, this.tutorForm, this.tutorReplies)
     this.tutorEl.hidden = true
   }
 
@@ -191,6 +238,7 @@ class StepView {
       this.tutorInput.value = ''
       // A reply from the tutor counts as a hint in the lesson's record.
       noteHint(this.lesson.slug)
+      this.helped = true
     } catch (error) {
       reply = el('p', { class: 'step-tutor-reply is-error' }, [error instanceof Error ? error.message : 'The tutor could not answer just now.'])
     }
@@ -206,6 +254,11 @@ class StepView {
     return this.code
   }
 
+  /** How the learner got to the code they are running: what the step earns depends on it. */
+  get help(): Help {
+    return this.answerShown ? 'answer' : this.helped ? 'hint' : 'none'
+  }
+
   focus(): void {
     this.editor?.focus()
   }
@@ -219,7 +272,7 @@ class StepView {
     this.answerButton.disabled = running
     this.resetButton.disabled = running
     const more = this.step.hints.length - this.hintsShown
-    this.hintButton.textContent = this.hintsShown === 0 ? 'Hint' : 'Another hint'
+    this.hintButton.replaceChildren(icon('bulb'), this.hintsShown === 0 ? 'Hint' : 'Another hint')
     this.hintButton.hidden = more <= 0
   }
 
@@ -263,9 +316,12 @@ class StepView {
     if (output.output_type === 'error') this.noteOutput(`\n${output.ename}: ${output.evalue}\n`)
   }
 
-  markDone(): void {
+  /** The step passed. `xp` is what it earned, said next to the verdict. */
+  markDone(xp: number): void {
     this.done = true
+    this.showFeedback('ok', xp > 0 ? `**Correct.** +${xp} XP` : '**Correct.**')
     this.render()
+    this.root.classList.add('just-done')
   }
 
   private showHint(): void {
@@ -274,6 +330,7 @@ class StepView {
     this.hintsShown += 1
     this.hintsEl.append(item)
     this.hintsEl.hidden = false
+    this.helped = true
     noteHint(this.lesson.slug)
     this.setRunning(false)
     // The last hint is nearly the answer; from there on the answer itself is on offer.
@@ -285,10 +342,11 @@ class StepView {
     const use = button('Put it in the editor', () => {
       this.setCode(this.step.solution)
       this.focus()
-    })
+    }, 'button small')
     this.answerEl.replaceChildren(el('p', { class: 'step-answer-title' }, ['One way to do it']), code, use)
     this.answerEl.hidden = false
     this.answerButton.hidden = true
+    this.answerShown = true
     noteAnswerShown(this.lesson.slug)
   }
 
@@ -309,19 +367,28 @@ class StepView {
     this.editor?.destroy()
     this.editor = null
     this.root.remove()
+    this.cell.remove()
   }
 }
 
 export class LessonView implements View {
-  readonly root = el('main', { class: 'page lesson-page' })
+  readonly root = el('main', { class: 'lesson' })
   private readonly lesson: Lesson
   private readonly runtime: Runtime
   private readonly statusEl = el('p', { class: 'lesson-runtime' })
   /** How many steps are done, as a bar and a count, under the title. */
   private readonly progressEl = el('p', { class: 'lesson-progress' })
+  private readonly scrollEl = el('div', { class: 'lesson-scroll' })
   private readonly stepsEl = el('ol', { class: 'steps' })
   private readonly moreEl = el('p', { class: 'steps-more' })
-  private readonly endEl = el('section', { class: 'lesson-end' })
+  private readonly endEl = el('section', { class: 'lesson-end complete-card' })
+  private readonly noteEl = el('p', { class: 'lesson-save-note' })
+  /** The workspace: the cells of the steps that are done, then the one being worked on. */
+  private readonly cellsEl = el('ol', { class: 'work-cells' })
+  /** The lesson's setup, shown as the first cell. Null for a lesson without one. */
+  private setupEl: HTMLElement | null = null
+  private readonly workTitle = el('h2', { class: 'work-title' })
+  private readonly workScroll = el('div', { class: 'work-scroll' })
   private steps: StepView[] = []
   /** Whether Python has the lesson's setup and the finished steps in memory. */
   private primed = false
@@ -333,6 +400,8 @@ export class LessonView implements View {
   private own = false
   /** Progress arrived from the account while a step was running: it is shown when the run is over. */
   private waiting = false
+  /** What finishing the lesson on this page just earned, for the card at the end. */
+  private earned: StepReward | null = null
   private readonly stops: Array<() => void> = []
   /** Whether this site has a tutor, and how many questions this account has left today. Null until the server has said. */
   tutor: TutorStatus | null = null
@@ -347,14 +416,14 @@ export class LessonView implements View {
   constructor(lesson: Lesson) {
     this.lesson = lesson
     this.root.id = 'main'
-    document.title = `${lesson.title} · Notebook Lab`
+    document.title = `${lesson.title} · Mind to Code`
     this.runtime = new Runtime({ status: (status, state, detail) => this.showStatus(status, state, detail) })
     this.build()
     startLesson(lesson.slug)
     // Steps finished on another device arrive from the account a moment after the page opens.
     this.stops.push(onProgress(() => this.progressChanged()))
-    // Signing in or out, and learning whether this site has accounts, changes what the end of the lesson offers.
-    this.stops.push(onSessionChange(() => !this.destroyed && this.drawEnd(this.position().endsWith(':-1'))))
+    // Signing in or out, and learning whether this site has accounts, changes what the page says about saving.
+    this.stops.push(onSessionChange(() => !this.destroyed && this.drawNote()))
     // The tutor is for accounts, so who is signed in changes what its panel says.
     this.stops.push(onSessionChange(() => void this.loadTutor()))
     void this.loadTutor()
@@ -400,7 +469,9 @@ export class LessonView implements View {
 
   /** The progress changed. If that moved the lesson on without this page (another device, another account's leftovers removed), draw it again. */
   private progressChanged(): void {
-    if (this.destroyed || this.own || this.position() === this.drawn) return
+    if (this.destroyed) return
+    this.drawNote()
+    if (this.own || this.position() === this.drawn) return
     if (this.busy) {
       this.waiting = true
       return
@@ -413,7 +484,7 @@ export class LessonView implements View {
   private build(): void {
     const { lesson } = this
     const track = trackOf(lesson.slug)
-    const crumbs = el('p', { class: 'crumbs' }, [link({ view: 'learn' }, 'Learn'), track ? ` › ${track.title}` : ''])
+    const crumbs = el('p', { class: 'crumbs' }, [link({ view: 'learn' }, 'Course'), track ? el('span', { class: 'crumb-sep' }, ['›']) : null, track ? el('span', { class: 'crumb-track' }, [track.title]) : null])
     // Where the lesson is in the course, its level and how long it takes, as on its card.
     const meta = el('ul', { class: 'lesson-tags lesson-meta' }, [
       el('li', { class: 'tag' }, [`Lesson ${lessonNumber(lesson.slug)} of ${LESSONS.length}`]),
@@ -421,20 +492,44 @@ export class LessonView implements View {
       el('li', { class: 'tag' }, [`${lesson.minutes} min`]),
     ])
     this.statusEl.setAttribute('role', 'status')
+    this.noteEl.setAttribute('role', 'status')
     this.endEl.hidden = true
-    this.root.append(crumbs, el('h1', {}, [lesson.title]), meta, this.progressEl, markdown(lesson.intro, 'lesson-intro'))
-    if (lesson.setup.trim()) {
-      // What has already run, so that the names the steps use are no mystery.
-      const setup = el('details', { class: 'lesson-setup' }, [
-        el('summary', {}, ['Already run for you']),
-        el('pre', { class: 'step-answer-code' }, [el('code', {}, [lesson.setup.trim()])]),
-      ])
-      setup.open = true
-      this.root.append(setup)
+    const head = el('header', { class: 'lesson-head' }, [crumbs, el('h1', {}, [lesson.title]), meta, this.progressEl])
+
+    // What the lesson is about. Somebody who comes back to a lesson they have begun has read it: it is folded away then.
+    const intro = el('details', { class: 'intro' }, [el('summary', {}, [icon('book'), 'What you’ll learn', icon('chevron')]), markdown(lesson.intro, 'lesson-intro intro-body')])
+    intro.open = lessonProgress(lesson.slug).steps.length === 0
+    this.scrollEl.append(intro, this.stepsEl, this.moreEl, this.endEl)
+
+    // The lesson before and the one after, and where the progress is kept.
+    const before = findLesson(LESSON_ORDER[LESSON_ORDER.indexOf(lesson.slug) - 1] ?? '')
+    const after = nextLesson(lesson.slug)
+    const navLink = (target: { slug: string; title: string }, label: string, className: string) => {
+      const node = link({ view: 'lesson', slug: target.slug }, '', `lesson-nav-link ${className}`)
+      node.append(el('small', {}, [label]), el('span', {}, [target.title]))
+      return node
     }
-    this.root.append(this.stepsEl, this.moreEl, this.statusEl, this.endEl)
+    const nav = el('nav', { class: 'lesson-nav', ariaLabel: 'Lessons' }, [before ? navLink(before, 'Previous', 'is-prev') : null, after ? navLink(after, 'Next', 'is-next') : null])
+    const foot = el('footer', { class: 'lesson-foot' }, [this.noteEl, nav])
+
+    const panel = el('section', { class: 'lesson-panel', ariaLabel: 'The lesson' }, [head, this.scrollEl, foot])
+    const restart = iconButton('restart', 'Restart lesson', () => this.restart(), 'button small ghost work-restart')
+    const workBar = el('header', { class: 'work-bar' }, [this.workTitle, this.statusEl, restart])
+    if (lesson.setup.trim()) {
+      // What has already run, as the first cell of the notebook, so that the names the steps use are no mystery.
+      const label = el('span', { class: 'cell-label' }, ['[0]'])
+      label.setAttribute('aria-hidden', 'true')
+      this.setupEl = el('li', { class: 'work-cell lesson-setup' }, [
+        el('div', { class: 'cell-side' }, [label]),
+        el('div', { class: 'cell-main' }, [el('p', { class: 'cell-note' }, ['Already run for you']), el('pre', { class: 'step-answer-code' }, [el('code', {}, [lesson.setup.trim()])])]),
+      ])
+    }
+    this.workScroll.append(this.cellsEl)
+    const work = el('section', { class: 'lesson-work', ariaLabel: 'Your code' }, [el('div', { class: 'work-card' }, [workBar, this.workScroll])])
+    this.root.append(panel, work)
     this.showStatus(null, 'stopped')
     this.drawSteps(false)
+    this.drawNote()
   }
 
   /** The bar under the title: how many of the lesson's steps are done. */
@@ -442,17 +537,24 @@ export class LessonView implements View {
     const progress = lessonProgress(this.lesson.slug)
     const total = this.lesson.steps.length
     const done = this.lesson.steps.filter((step) => progress.steps.includes(step.id)).length
-    const fill = el('span')
-    fill.style.width = `${Math.round((done / total) * 100)}%`
-    const track = el('span', { class: 'progress-bar' }, [fill])
     const count = el('span', { class: 'lesson-progress-count' }, [`${done}/${total}`])
     // The sentence is for screen readers; the bar and the count show the same.
-    track.setAttribute('aria-hidden', 'true')
     count.setAttribute('aria-hidden', 'true')
-    this.progressEl.replaceChildren(el('span', { class: 'visually-hidden' }, [`${done} of ${total} steps done`]), track, count)
+    this.progressEl.replaceChildren(el('span', { class: 'visually-hidden' }, [`${done} of ${total} steps done`]), bar(done / total), count)
+    const current = this.lesson.steps.findIndex((step) => !progress.steps.includes(step.id))
+    this.workTitle.textContent = current < 0 ? 'Your code: every step is done' : `Your code: step ${current + 1} of ${total}`
   }
 
-  /** Show the steps that are done and the one to work on. `focus` puts the keyboard into that one. */
+  /** A step that is still to come: its number and its first sentence. */
+  private todoItem(step: Step, number: number): HTMLElement {
+    const marker = el('span', { class: 'step-marker' }, [String(number)])
+    marker.setAttribute('aria-hidden', 'true')
+    const item = el('li', { class: 'step is-todo' }, [marker, el('div', { class: 'step-body' }, [el('h2', { class: 'step-title' }, [`Step ${number} of ${this.lesson.steps.length}`]), el('p', { class: 'step-text' }, [teaser(step.text)])])])
+    item.dataset.step = step.id
+    return item
+  }
+
+  /** Show every step: those that are done, the one to work on, and what is still to come. `focus` puts the keyboard into the one to work on. */
   private drawSteps(focus: boolean): void {
     for (const view of this.steps) view.destroy()
     const done = new Set(lessonProgress(this.lesson.slug).steps)
@@ -460,31 +562,80 @@ export class LessonView implements View {
     const current = this.lesson.steps.findIndex((step) => !done.has(step.id))
     const shown = current < 0 ? this.lesson.steps : this.lesson.steps.slice(0, current + 1)
     this.steps = shown.map((step, index) => new StepView(this.lesson, step, index + 1, current < 0 || index < current, this))
-    this.stepsEl.replaceChildren(...this.steps.map((view) => view.root))
-    const left = this.lesson.steps.length - shown.length
-    this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
-    this.moreEl.hidden = left <= 0
+    const todo = this.lesson.steps.slice(shown.length).map((step, index) => this.todoItem(step, shown.length + index + 1))
+    this.stepsEl.replaceChildren(...this.steps.map((view) => view.root), ...todo)
+    this.cellsEl.replaceChildren(...(this.setupEl ? [this.setupEl] : []), ...this.steps.map((view) => view.cell))
+    this.drawMore()
     this.drawn = this.position()
     this.drawProgress()
     this.drawEnd(current < 0)
-    if (focus && current >= 0) this.steps[current].focus()
+    if (current >= 0) this.showCurrent(focus, false)
+  }
+
+  /** How many steps follow the one being worked on, in words: on a narrow screen the steps to come are not listed. */
+  private drawMore(): void {
+    const left = this.lesson.steps.length - this.steps.length
+    this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
+    this.moreEl.hidden = left <= 0
+  }
+
+  /** Bring the step being worked on into view in both panes. */
+  private showCurrent(focus: boolean, smooth: boolean): void {
+    const view = this.steps[this.steps.length - 1]
+    if (!view) return
+    const behavior = smooth ? 'smooth' : 'auto'
+    // Each pane scrolls on its own on a wide screen; on a narrow one both are part of the page.
+    if (this.wide()) {
+      this.workScroll.scrollTo({ top: Math.max(0, view.cell.offsetTop - 12), behavior })
+      if (smooth) view.root.scrollIntoView({ block: 'nearest', behavior })
+    } else if (smooth) view.root.scrollIntoView({ block: 'start', behavior })
+    if (focus) view.focus()
+  }
+
+  private wide(): boolean {
+    return window.matchMedia('(min-width: 961px)').matches
   }
 
   private drawEnd(finished: boolean): void {
     this.endEl.hidden = !finished
     if (!finished) return
     const next = nextLesson(this.lesson.slug)
-    const buttons = el('p', { class: 'form-buttons' }, [
+    const buttons = el('p', { class: 'form-buttons complete-actions' }, [
       next ? link({ view: 'lesson', slug: next.slug }, `Next: ${next.title}`, 'button primary') : null,
       link({ view: 'learn' }, 'All lessons', 'button'),
       button('Do this lesson again', () => this.restart()),
     ])
-    this.endEl.replaceChildren(el('h2', {}, ['Lesson finished']), markdown(this.lesson.recap, 'lesson-recap'), buttons)
-    if (!currentUser() && accountsAvailable()) {
+    const earned = this.earned
+    const lines = earned
+      ? el('ul', { class: 'xp-lines' }, [
+          earned.lesson ? el('li', {}, [el('span', {}, ['All steps done']), el('span', {}, [`+${earned.lesson} XP`])]) : null,
+          earned.flawless ? el('li', {}, [el('span', {}, ['No hints, no answers']), el('span', {}, [`+${earned.flawless} XP`])]) : null,
+        ])
+      : null
+    const recap = el('div', { class: 'recap' }, [markdown(this.lesson.recap, 'lesson-recap')])
+    const parts: Array<HTMLElement | null> = [el('h2', {}, ['Lesson finished']), earned?.lesson ? lines : null, recap, el('div', { class: 'complete-level' }, [levelBar(levelInfo(totalXp(getProgress())))]), buttons]
+    this.endEl.replaceChildren(...parts.filter((node): node is HTMLElement => node !== null))
+  }
+
+  /** Where the progress is saved, in one line. */
+  private drawNote(): void {
+    const user = currentUser()
+    const { state, error } = getSyncState()
+    this.noteEl.replaceChildren()
+    if (user) {
+      this.noteEl.textContent =
+        state === 'saving'
+          ? 'Saving your progress to your account…'
+          : state === 'offline'
+            ? 'Your progress is saved in this browser. It goes to your account when the connection is back.'
+            : state === 'failed'
+              ? `Your progress is saved in this browser, but not in your account: ${error || 'the server refused it.'}`
+              : 'Your progress is saved to your account.'
+    } else if (accountsAvailable()) {
       const signUp = el('button', { type: 'button', class: 'link-button' }, ['Create a free account'])
       signUp.addEventListener('click', () => void openAuthDialog('signup', 'student'))
-      this.endEl.append(el('p', { class: 'lesson-save-note' }, ['Your progress is saved in this browser. ', signUp, ' to keep it on every device.']))
-    }
+      this.noteEl.append('Your progress is saved in this browser. ', signUp, ' to keep it on every device.')
+    } else this.noteEl.textContent = 'Your progress is saved in this browser.'
   }
 
   private restart(): void {
@@ -492,10 +643,12 @@ export class LessonView implements View {
     this.own = true
     restartLesson(this.lesson.slug)
     this.own = false
+    this.earned = null
     this.runtime.stop()
     this.primed = false
     this.drawSteps(true)
-    window.scrollTo({ top: 0 })
+    this.scrollEl.scrollTo({ top: 0 })
+    if (!this.wide()) window.scrollTo({ top: 0 })
   }
 
   private showStatus(status: Status | null, state: RuntimeState, detail = ''): void {
@@ -508,7 +661,6 @@ export class LessonView implements View {
     this.statusEl.dataset.runtime = state === 'failed' ? 'failed' : status?.kind === 'idle' ? 'idle' : state === 'stopped' ? 'stopped' : 'loading'
     this.statusEl.textContent = text
   }
-
   /** Run code whose output nobody sees: the prelude, the setup, finished steps, a check. */
   private quiet(code: string): Promise<RunError | null> {
     return this.runtime.run(code, 0, { stream: () => {}, display: () => {} })
@@ -572,10 +724,11 @@ export class LessonView implements View {
       if (this.destroyed) return
       if (!failed) {
         this.own = true
-        completeStep(this.lesson.slug, step.id, code, this.lesson.steps.length)
+        const reward = completeStep(this.lesson.slug, step.id, code, this.lesson.steps.length, view.help)
         this.own = false
+        if (reward.lesson) this.earned = reward
         this.drawn = this.position()
-        view.markDone()
+        view.markDone(reward.step)
         this.advance()
       } else if (failed.ename === 'AssertionError') {
         view.showFeedback('no', failed.evalue || 'Not yet. Read the step again and compare it with your code.')
@@ -592,25 +745,26 @@ export class LessonView implements View {
     }
   }
 
-  /** After a step is done: show the next one below it, or the end of the lesson. */
+  /** After a step is done: open the next one (its text on the line of steps, its cell in the workspace), or show the end of the lesson. */
   private advance(): void {
     this.drawProgress()
     const done = new Set(lessonProgress(this.lesson.slug).steps)
     const next = this.lesson.steps.find((step) => !done.has(step.id))
     if (!next) {
-      this.moreEl.hidden = true
+      this.drawMore()
       this.drawEnd(true)
       this.endEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
       return
     }
     const view = new StepView(this.lesson, next, this.lesson.steps.indexOf(next) + 1, false, this)
     this.steps.push(view)
-    this.stepsEl.append(view.root)
-    const left = this.lesson.steps.length - this.steps.length
-    this.moreEl.textContent = left > 0 ? `${left} more ${left === 1 ? 'step' : 'steps'} after this one.` : ''
-    this.moreEl.hidden = left <= 0
-    view.root.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    view.focus()
+    // The step's entry replaces the short one that stood for it while it was still to come.
+    const placeholder = this.stepsEl.querySelector(`.step.is-todo[data-step="${next.id}"]`)
+    if (placeholder) placeholder.replaceWith(view.root)
+    else this.stepsEl.append(view.root)
+    this.cellsEl.append(view.cell)
+    this.drawMore()
+    this.showCurrent(true, true)
   }
 
   destroy(): void {

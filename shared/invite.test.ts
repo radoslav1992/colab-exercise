@@ -44,7 +44,7 @@ describe('the words of an invitation', () => {
   })
 
   it('says who invites to what, and which address can join', () => {
-    expect(invitationSubject('Tess Teacher', 'NLP 101')).toBe('Tess Teacher invites you to "NLP 101" on Notebook Lab')
+    expect(invitationSubject('Tess Teacher', 'NLP 101')).toBe('Tess Teacher invites you to "NLP 101" on Mind to Code')
     const one = invitationText({ teacher: 'Tess Teacher', course: 'NLP 101', link: invitationLink(site, id, 'ada@example.edu'), site, email: 'ada@example.edu' })
     expect(one).toContain('Tess Teacher invites you to the course "NLP 101"')
     expect(one).toContain(`1. Open ${site}/course?id=${id}#invite=ada%40example.edu`)

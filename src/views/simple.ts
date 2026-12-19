@@ -19,7 +19,7 @@ class StaticPage implements View {
 
   constructor(title: string, content: Array<Node | null>) {
     this.root.id = 'main'
-    document.title = `${title} · Notebook Lab`
+    document.title = `${title} · Mind to Code`
     this.root.append(...content.filter((node): node is Node => node !== null))
   }
 
@@ -38,7 +38,7 @@ export function notFoundView(): View {
 }
 
 export function loadingView(): View {
-  return new StaticPage('Notebook Lab', [el('p', { class: 'page-loading' }, ['Loading…'])])
+  return new StaticPage('Mind to Code', [el('p', { class: 'page-loading' }, ['Loading…'])])
 }
 
 /** A page that needs an account, opened by somebody who is not signed in. */
@@ -142,7 +142,7 @@ export function resetView(): View {
 export class AccountView extends Page {
   constructor(private user: User) {
     super()
-    document.title = 'Account · Notebook Lab'
+    document.title = 'Account · Mind to Code'
     void this.refresh()
   }
 

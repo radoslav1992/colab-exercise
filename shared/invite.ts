@@ -11,7 +11,7 @@ export function invitationLink(site: string, courseId: string, email?: string): 
 }
 
 export function invitationSubject(teacher: string, course: string): string {
-  return `${teacher} invites you to "${course}" on Notebook Lab`
+  return `${teacher} invites you to "${course}" on Mind to Code`
 }
 
 /** `email` is the invited address, or undefined in a message that goes to several people at once. */
@@ -20,7 +20,7 @@ export function invitationText(args: { teacher: string; course: string; link: st
   return [
     'Hello,',
     '',
-    `${args.teacher} invites you to the course "${args.course}" on Notebook Lab. There you get your own copy of each notebook of the course, and you work on it in your browser: nothing to install.`,
+    `${args.teacher} invites you to the course "${args.course}" on Mind to Code. There you get your own copy of each notebook of the course, and you work on it in your browser: nothing to install.`,
     '',
     'To join:',
     `1. Open ${args.link}`,
@@ -29,7 +29,7 @@ export function invitationText(args: { teacher: string; course: string; link: st
     '',
     `Only that address can join with this invitation. If you would rather use another one, ask ${args.teacher} to invite it.`,
     '',
-    'Notebook Lab',
+    'Mind to Code',
     args.site,
   ].join('\n')
 }

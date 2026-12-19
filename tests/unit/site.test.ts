@@ -27,6 +27,7 @@ describe('addresses of the views', () => {
     { view: 'playground' },
     { view: 'playground', sample: '03-llm-tokens-and-sampling' },
     { view: 'learn' },
+    { view: 'progress' },
     ...LESSON_ORDER.map((slug): Route => ({ view: 'lesson', slug })),
     { view: 'courses' },
     { view: 'course', id: ID },
@@ -122,9 +123,11 @@ describe('the landing page and the other documents', () => {
     expect(landing).toMatch(/<title>[^<]{20,70}<\/title>/)
     for (const name of ['name="description"', 'property="og:title"', 'property="og:description"']) expect(landing).toContain(name)
     expect(landing.match(/<h1[\s>]/g)).toHaveLength(1)
-    // The domain of the site is not known: nothing absolute.
-    expect(landing).not.toMatch(/(?:href|src|content)="https?:/)
-    expect(landing).not.toContain('rel="canonical"')
+    // The site lives at mindtocode.com: the page names that address as its own, and nothing else is absolute.
+    expect(landing).toContain('<link rel="canonical" href="https://mindtocode.com/" />')
+    expect(landing).toContain('<meta property="og:url" content="https://mindtocode.com/" />')
+    expect(landing.replaceAll('https://mindtocode.com/', '')).not.toMatch(/(?:href|src|content)="https?:/)
+    expect(landing).toContain('<meta property="og:site_name" content="Mind to Code" />')
     expect(app).toContain('<meta name="robots" content="noindex" />')
     expect(missing).toContain('<meta name="robots" content="noindex" />')
   })
@@ -335,7 +338,7 @@ describe('the privacy text', () => {
     const text = flat({ name: 'X', contact: 'x@example.edu' }, true)
     for (const phrase of [
       'You can take the lessons and use the playground without an account.',
-      'which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened',
+      'which steps and lessons are done and when, the code you typed for each step, how many hints and answers you opened, how many steps you solved on each day, the points (XP) they earned',
       'Progress you made in a browser before signing in is added to your account',
       'Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser.',
       'no teacher and no other student sees it',

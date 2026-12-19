@@ -49,7 +49,7 @@ export const EMPTY_NOTEBOOK =
 
 export interface OutgoingEmail {
   to: string
-  /** The sender's name as the recipient sees it (default: "Notebook Lab"). The address is the site's. */
+  /** The sender's name as the recipient sees it (default: "Mind to Code"). The address is the site's. */
   fromName?: string
   replyTo?: string
   subject: string
@@ -210,26 +210,26 @@ export function resetEmail(user: Pick<UserRow, 'email' | 'name'>, link: string, 
   const text = [
     `Hello ${name},`,
     '',
-    'Someone, hopefully you, asked to reset the password of your Notebook Lab account. Open this link to choose a new one:',
+    'Someone, hopefully you, asked to reset the password of your Mind to Code account. Open this link to choose a new one:',
     '',
     link,
     '',
     `The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email: your password stays the same.`,
     ...(contact ? ['', `Questions? Write to ${contact}.`] : []),
     '',
-    'Notebook Lab',
+    'Mind to Code',
     site,
   ].join('\n')
   const html = `<!doctype html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1d21">
-<p style="margin:0 0 12px;font-weight:700">Notebook Lab</p>
+<p style="margin:0 0 12px;font-weight:700">Mind to Code</p>
 <p style="margin:0 0 12px">Hello ${escapeHtml(name)},</p>
-<p style="margin:0 0 16px;line-height:1.5">Someone, hopefully you, asked to reset the password of your Notebook Lab account.</p>
+<p style="margin:0 0 16px;line-height:1.5">Someone, hopefully you, asked to reset the password of your Mind to Code account.</p>
 <p style="margin:0 0 16px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2553c7;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:6px">Choose a new password</a></p>
 <p style="margin:0 0 8px;font-size:13px;line-height:1.5">The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email: your password stays the same.</p>
 <p style="margin:12px 0 0;font-size:12px;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escapeHtml(link)}</p>
 ${contact ? `<p style="margin:12px 0 0;font-size:12px">Questions? Write to ${escapeHtml(contact)}.</p>` : ''}
 </body></html>`
-  return { to: user.email, ...(contact && contact.includes('@') && { replyTo: contact }), subject: 'Reset your Notebook Lab password', text, html }
+  return { to: user.email, ...(contact && contact.includes('@') && { replyTo: contact }), subject: 'Reset your Mind to Code password', text, html }
 }
 
 /** The invitation to a course, as plain text and simple HTML. Names of people and courses are text that somebody typed: escaped here. */
@@ -238,14 +238,14 @@ export function inviteEmail(args: { to: string; teacher: Pick<UserRow, 'email' |
   const link = invitationLink(args.site, args.courseId, args.to)
   const text = invitationText({ teacher, course: args.course, link, site: args.site, email: args.to })
   const html = `<!doctype html><html><body style="margin:0;padding:24px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b1d21">
-<p style="margin:0 0 12px;font-weight:700">Notebook Lab</p>
+<p style="margin:0 0 12px;font-weight:700">Mind to Code</p>
 <p style="margin:0 0 16px;line-height:1.5">${escapeHtml(teacher)} invites you to the course <strong>${escapeHtml(args.course)}</strong>. There you get your own copy of each notebook of the course, and you work on it in your browser: nothing to install.</p>
 <p style="margin:0 0 16px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#2553c7;color:#ffffff;text-decoration:none;font-weight:600;padding:10px 16px;border-radius:6px">Open the course</a></p>
 <p style="margin:0 0 8px;line-height:1.5">Create an account with this email address (${escapeHtml(args.to)}), or sign in if you already have one, and choose "Join course".</p>
 <p style="margin:0 0 8px;font-size:13px;line-height:1.5">Only this address can join with the invitation. If you would rather use another one, ask ${escapeHtml(teacher)} to invite it.</p>
 <p style="margin:12px 0 0;font-size:12px;word-break:break-all">If the button does not work, copy this address into your browser:<br>${escapeHtml(link)}</p>
 </body></html>`
-  return { to: args.to, fromName: `${teacher} (Notebook Lab)`.slice(0, 120), replyTo: args.teacher.email, subject: invitationSubject(teacher, args.course), text, html }
+  return { to: args.to, fromName: `${teacher} (Mind to Code)`.slice(0, 120), replyTo: args.teacher.email, subject: invitationSubject(teacher, args.course), text, html }
 }
 
 // --- Rows as the API shows them ---------------------------------------------------------------------

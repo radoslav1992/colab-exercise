@@ -616,11 +616,14 @@ draw('tick', 32, 28, 113, (d) => {
   )
 })
 
-// The brand mark: a cell you can run, coloured in with the highlighter.
-draw('mark', 32, 32, 127, { pen: 2.2 }, (d) => {
-  d.parts.push('<path d="M8.5 6.5L27.5 5.5Q29.5 5.5 29.5 8L29 27Q29 29 27 29L8 29.5Q6 29.5 6 27.5L6.5 8.5Q6.5 6.5 8.5 6.5Z" class="fy"/>')
-  d.path('M7 4 L24 3.5 Q27 3.5 27 6.5 L26.5 24 Q26.5 27 23.5 27 L6.5 27.5 Q3.5 27.5 3.5 24.5 L4 7 Q4 4 7 4 Z', { roughness: 0.25 })
-  d.parts.push('<path d="M12 10.2L12 20.8L20.6 15.4Z" class="fk"/>')
+// The brand mark of Mind to Code: a thought (the bubble and its two dots) that has become a line of
+// code (the prompt and the cursor). It is drawn exactly, not by hand: a mark has to stay the same at 16 pixels.
+draw('mark', 32, 32, 127, { pen: 2.4 }, (d) => {
+  d.parts.push('<path d="M7.5 0H24.5Q32 0 32 7.5V24.5Q32 32 24.5 32H7.5Q0 32 0 24.5V7.5Q0 0 7.5 0Z" class="fb"/>')
+  d.parts.push('<path d="M9.5 6H22.5Q27 6 27 10.5V16.5Q27 21 22.5 21H9.5Q5 21 5 16.5V10.5Q5 6 9.5 6Z" class="fw"/>')
+  d.parts.push('<circle cx="10.4" cy="24.6" r="2" class="fy"/>')
+  d.parts.push('<circle cx="6.6" cy="27.6" r="1.2" class="fy"/>')
+  d.parts.push('<path d="M10 10.2L13.6 13.5L10 16.8M16.4 16.8H22" class="db"/>')
 })
 
 // --- Moments in the app -----------------------------------------------------------------------------
@@ -1141,9 +1144,11 @@ const mark = doodles.find((d) => d.name === 'mark')
 const icon = mark
   .svg()
   .replace(/ class="doodle doodle-mark"| aria-hidden="true"| focusable="false"| width="32" height="32"/g, '')
-  .replace('stroke="currentColor"', 'stroke="#1c1d22"')
-  .replace(/class="fy"/g, 'fill="#ffe45c" stroke="none"')
-  .replace(/class="fk"/g, 'fill="#1c1d22" stroke="none"')
+  .replace('stroke="currentColor"', 'stroke="#2450c4"')
+  .replace(/class="fb"/g, 'fill="#2450c4" stroke="none"')
+  .replace(/class="fw"/g, 'fill="#ffffff" stroke="none"')
+  .replace(/class="fy"/g, 'fill="#ffd84d" stroke="none"')
+  .replace(/ class="db"/g, '')
 writeFileSync(process.env.DOODLES_OUT ? join(out, 'favicon.svg') : join(root, 'public', 'favicon.svg'), icon)
 
 console.log(`${doodles.length} doodles, ${(total / 1000).toFixed(1)} kB, in ${process.env.DOODLES_OUT ?? 'src/doodles/'}`)

@@ -15,10 +15,10 @@ describe('cloudflareMailer', () => {
     const sent: unknown[] = []
     const send = cloudflareMailer({ send: async (m) => void sent.push(m) }, 'no-reply@example.org')!
     await send(message)
-    await send({ ...message, fromName: 'Grace Hopper (Notebook Lab)', replyTo: 'grace@example.edu' })
+    await send({ ...message, fromName: 'Grace Hopper (Mind to Code)', replyTo: 'grace@example.edu' })
     expect(sent).toEqual([
-      { from: { name: 'Notebook Lab', email: 'no-reply@example.org' }, ...message },
-      { from: { name: 'Grace Hopper (Notebook Lab)', email: 'no-reply@example.org' }, to: 'ada@example.edu', replyTo: 'grace@example.edu', subject: 'Hello', text: 'Plain', html: '<p>Plain</p>' },
+      { from: { name: 'Mind to Code', email: 'no-reply@example.org' }, ...message },
+      { from: { name: 'Grace Hopper (Mind to Code)', email: 'no-reply@example.org' }, to: 'ada@example.edu', replyTo: 'grace@example.edu', subject: 'Hello', text: 'Plain', html: '<p>Plain</p>' },
     ])
   })
 

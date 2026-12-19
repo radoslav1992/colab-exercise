@@ -93,7 +93,7 @@ export class AssistantView implements View {
   private readonly listeners = new AbortController()
 
   constructor(private readonly user: User) {
-    document.title = 'Assistant · Notebook Lab'
+    document.title = 'Assistant · Mind to Code'
     const startOver = button('New notebook', () => void this.startOver())
     startOver.title = 'Start again with an empty notebook and an empty conversation'
     this.notebook = new NotebookView({

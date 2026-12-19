@@ -10,11 +10,13 @@ import { api, ApiError, type User } from './api.ts'
 import { link, navigate, startRouter, type Route } from './router.ts'
 import { accountsAvailable, currentUser, loadSession, maybeSignedIn, onSessionChange } from './session.ts'
 import { invitedAddress } from '../shared/invite.ts'
+import { getProgress, onProgress } from './learn/store.ts'
 import { samples } from './samples.ts'
 import { themeSwitch } from './theme.ts'
 import { openAuthDialog, type AuthMode } from './ui/auth.ts'
 import { el } from './ui/dom.ts'
 import { doodle, emptyState } from './ui/doodle.ts'
+import { statPill, Toaster } from './ui/game.ts'
 import { takeFlash } from './ui/flash.ts'
 import { TeacherAssignmentPage } from './views/assignment.ts'
 import { CourseView } from './views/course.ts'
@@ -28,7 +30,7 @@ import { StarterView } from './views/starter.ts'
 import { WorkView } from './views/work.ts'
 
 /** The pages of the self-paced course, with every lesson's text: loaded when one of them is opened. */
-const learnPages = () => Promise.all([import('./views/learn.ts'), import('./views/lesson.ts')]).then(([learn, lesson]) => ({ ...learn, ...lesson }))
+const learnPages = () => Promise.all([import('./views/learn.ts'), import('./views/lesson.ts'), import('./views/progress.ts')]).then(([learn, lesson, progress]) => ({ ...learn, ...lesson, ...progress }))
 
 class ErrorView implements View {
   readonly root = el('main', { class: 'page' })
@@ -36,7 +38,7 @@ class ErrorView implements View {
   constructor(err: unknown, retry: () => void) {
     this.root.id = 'main'
     const missing = err instanceof ApiError && err.status === 404
-    document.title = `${missing ? 'Not found' : 'Error'} · Notebook Lab`
+    document.title = `${missing ? 'Not found' : 'Error'} · Mind to Code`
     const [heading, text, ...rest] = errorContent(err, retry)
     // The same drawing as on the "Page not found" page.
     if (missing) this.root.append(heading, emptyState('not-found', text.textContent ?? '', 'lost'), ...rest)
@@ -51,8 +53,11 @@ class ErrorView implements View {
 export class App {
   private readonly nav = el('nav', { class: 'site-nav' })
   private readonly tools = el('div', { class: 'site-tools' })
-  private readonly brand = el('a', { class: 'brand', href: '/' }, [doodle('mark'), el('span', {}, ['Notebook Lab'])])
-  private readonly themeButton = el('button', { type: 'button', class: 'button theme-button' })
+  private readonly brand = el('a', { class: 'brand', href: '/' }, [doodle('mark'), el('span', {}, ['Mind to Code'])])
+  private readonly themeButton = el('button', { type: 'button', class: 'icon-button theme-button' })
+  /** Streak, today's goal and level, from the progress in the lessons. */
+  private readonly pill = el('span', { class: 'stat-pill-host' })
+  private readonly toaster = new Toaster()
   private readonly banner = el('p', { class: 'site-banner' })
   private readonly host = el('div', { class: 'view-host', id: 'content' })
   private view: View | null = null
@@ -80,8 +85,21 @@ export class App {
     this.banner.setAttribute('role', 'status')
     this.banner.hidden = true
     this.host.tabIndex = -1
-    const footer = el('footer', { class: 'site-footer' }, [link({ view: 'privacy' }, 'Privacy'), el('span', {}, ['Notebook Lab runs Python in your browser. No analytics, no tracking.'])])
-    this.root.append(skip, header, this.banner, this.host, footer)
+    const footer = el('footer', { class: 'site-footer' }, [
+      el('div', { class: 'site-footer-inner' }, [
+        el('div', { class: 'footer-brand' }, [doodle('mark'), el('div', {}, [el('strong', {}, ['Mind to Code']), el('p', {}, ['Learn Python and AI by writing the code yourself. Python runs in your browser. No analytics, no tracking.'])])]),
+        el('ul', { class: 'footer-links' }, [
+          el('li', {}, [link({ view: 'learn' }, 'Course')]),
+          el('li', {}, [link({ view: 'progress' }, 'Progress')]),
+          el('li', {}, [link({ view: 'playground' }, 'Playground')]),
+          el('li', {}, [link({ view: 'privacy' }, 'Privacy')]),
+        ]),
+      ]),
+    ])
+    this.root.classList.add('app')
+    this.root.append(skip, header, this.banner, this.host, footer, this.toaster.root)
+    this.drawPill()
+    onProgress(() => this.drawPill())
     this.renderHeader()
   }
 
@@ -114,6 +132,10 @@ export class App {
 
   // --- Header -----------------------------------------------------------------------------------
 
+  private drawPill(): void {
+    this.pill.replaceChildren(statPill(getProgress()))
+  }
+
   private renderHeader(): void {
     const user = currentUser()
     const current = this.route.view
@@ -131,7 +153,7 @@ export class App {
     if (user?.role === 'teacher') this.checkAssistant(user.id)
     if (user && ((user.role === 'teacher' && this.assistantOn) || current === 'assistant')) this.nav.append(item({ view: 'assistant' }, 'Assistant', current === 'assistant'))
     this.nav.append(item({ view: 'playground' }, 'Playground', current === 'playground'))
-    this.tools.replaceChildren()
+    this.tools.replaceChildren(this.pill)
     if (user) {
       const account = item({ view: 'account' }, user.name, current === 'account')
       account.classList.add('account-link')
@@ -139,7 +161,7 @@ export class App {
       this.tools.append(account)
     } else if (this.sessionReady && accountsAvailable()) {
       // Only where signing in can work: not on a deployment without a database.
-      const signIn = el('button', { type: 'button', class: 'button primary' }, ['Sign in'])
+      const signIn = el('button', { type: 'button', class: 'button' }, ['Sign in'])
       signIn.addEventListener('click', () => void openAuthDialog('signin'))
       this.tools.append(signIn)
     }
@@ -167,6 +189,8 @@ export class App {
   private show(route: Route): void {
     this.route = route
     this.renderHeader()
+    // A lesson fills the window: its two panes scroll, the page does not (src/styles.css).
+    this.root.classList.toggle('is-lesson', route.view === 'lesson')
     const user = currentUser()
     const needsAccount = (key: string, make: (user: User) => View | Promise<View>): [string, () => View | Promise<View>] => {
       if (!this.sessionReady) return ['loading', loadingView]
@@ -200,6 +224,10 @@ export class App {
       case 'lesson':
         key = `lesson:${route.slug}`
         make = async () => (await learnPages()).LessonView.open(route.slug)
+        break
+      case 'progress':
+        key = 'progress'
+        make = async () => new (await learnPages()).ProgressView()
         break
       case 'courses':
         ;[key, make] = needsAccount('courses', (u) => new CoursesView(u))

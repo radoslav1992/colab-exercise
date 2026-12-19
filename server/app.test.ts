@@ -1214,9 +1214,9 @@ describe('invitations by email', () => {
     })
     expect(w.emails.map((m) => m.to).sort()).toEqual(['ada@example.edu', 'alan@example.edu'])
     const mail = w.emails.find((m) => m.to === 'ada@example.edu')!
-    expect(mail.subject).toBe('Tess Teacher invites you to "NLP 101" on Notebook Lab')
+    expect(mail.subject).toBe('Tess Teacher invites you to "NLP 101" on Mind to Code')
     expect(mail.replyTo).toBe(teacher.email)
-    expect(mail.fromName).toBe('Tess Teacher (Notebook Lab)')
+    expect(mail.fromName).toBe('Tess Teacher (Mind to Code)')
     const link = `http://${HOST}/course?id=${courseId}#invite=ada%40example.edu`
     expect(mail.text).toContain(link)
     expect(mail.html).toContain(`href="${link}"`)

@@ -4,6 +4,7 @@
  * paint, so a page never flashes in the other theme.
  */
 import { savedTheme, saveTheme, type Theme } from './storage.ts'
+import { icon } from './ui/icons.ts'
 
 function effectiveTheme(): Theme {
   const set = document.documentElement.dataset.theme
@@ -11,12 +12,15 @@ function effectiveTheme(): Theme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-/** Make `button` the theme switch: it names the theme it switches to. */
+/** Make `button` the theme switch: it shows the theme it switches to (a moon on a light page), and says so in words to screen readers. */
 export function themeSwitch(button: HTMLButtonElement): void {
   const show = () => {
     const now = effectiveTheme()
-    button.textContent = now === 'dark' ? 'Light' : 'Dark'
-    button.setAttribute('aria-label', now === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme')
+    const label = now === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme'
+    button.replaceChildren(icon(now === 'dark' ? 'sun' : 'moon'))
+    button.setAttribute('aria-label', label)
+    button.title = label
+    button.dataset.theme = now
   }
   const saved = savedTheme()
   if (saved) document.documentElement.dataset.theme = saved

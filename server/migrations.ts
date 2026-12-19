@@ -37,7 +37,7 @@ export function migrate(db: DatabaseSync, migrations: Migration[] = readMigratio
   const done = new Set(appliedMigrations(db))
   const unknown = [...done].filter((name) => !migrations.some((m) => m.name === name))
   if (unknown.length) {
-    throw new Error(`The database has migrations this version of Notebook Lab does not know (${unknown.join(', ')}). Update the app before using this database.`)
+    throw new Error(`The database has migrations this version of Mind to Code does not know (${unknown.join(', ')}). Update the app before using this database.`)
   }
   const applied: string[] = []
   for (const m of migrations) {

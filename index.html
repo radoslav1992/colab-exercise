@@ -9,19 +9,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Notebook Lab: learn how AI works by building it, in your browser</title>
+    <title>Mind to Code: learn Python and AI by writing the code yourself</title>
     <meta
       name="description"
-      content="Short interactive lessons in real Python, from your first line of code to neural networks, transformers and AI agents, each step checked as you go. Free, in your browser. Teachers set notebooks as assignments."
+      content="Mind to Code teaches Python and AI in short interactive lessons: you write real code in your browser, from your first line to neural networks, transformers and AI agents, and every step is checked. Free, no sign-up."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Notebook Lab" />
-    <meta property="og:title" content="Notebook Lab: learn how AI works by building it, in your browser" />
+    <meta property="og:site_name" content="Mind to Code" />
+    <meta property="og:url" content="https://mindtocode.com/" />
+    <meta property="og:title" content="Mind to Code: learn Python and AI by writing the code yourself" />
     <meta
       property="og:description"
-      content="Short interactive lessons in real Python, from your first line of code to neural networks, transformers and AI agents, each step checked as you go. Free, in your browser. Teachers set notebooks as assignments."
+      content="Mind to Code teaches Python and AI in short interactive lessons: you write real code in your browser, from your first line to neural networks, transformers and AI agents, and every step is checked. Free, no sign-up."
     />
+    <link rel="canonical" href="https://mindtocode.com/" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/node_modules/@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/node_modules/@fontsource-variable/caveat/files/caveat-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/src/landing.css" />
@@ -33,7 +36,7 @@
 
     <header class="site-header">
       <div class="site-header-inner">
-        <a class="brand" href="/" aria-current="page"><!-- doodle:mark --><span>Notebook Lab</span></a>
+        <a class="brand" href="/" aria-current="page"><!-- doodle:mark --><span>Mind to Code</span></a>
         <nav class="site-nav" aria-label="Site">
           <a href="/learn">Learn</a>
           <a href="/playground">Playground</a>
@@ -43,7 +46,7 @@
           <!-- The account controls stay hidden until the script knows that this site has accounts (src/landing.ts). -->
           <a class="button" href="/courses?auth=signin" data-account="out" hidden>Sign in</a>
           <a class="button" href="/courses" data-account="in" hidden>My courses</a>
-          <button type="button" class="button theme-button" id="theme-button" hidden>Dark</button>
+          <button type="button" class="icon-button theme-button" id="theme-button" aria-label="Switch the theme" hidden></button>
         </div>
       </div>
     </header>
@@ -52,16 +55,21 @@
       <section class="hero">
         <div class="hero-inner">
           <div class="hero-copy">
-            <h1>Learn how AI works by building it, <span class="marked">in your browser<!-- doodle:swash draw --></span>.</h1>
+            <p class="eyebrow"><!-- doodle:sparkle --><!-- count:lessons -->122<!-- /count --> interactive lessons, all free</p>
+            <h1>From an idea in your mind to <span class="marked">code that runs<!-- doodle:swash draw --></span>.</h1>
             <p class="lede">
-              Short lessons in real Python, from your very first line of code to neural networks, transformers and AI agents. You write each part
-              yourself, a few lines at a time, and every step is checked as you go.
+              Short, hands-on lessons in real Python, right in your browser. You write each part yourself, a few lines at a time, and every step is
+              checked as you go: from your very first <code>print</code> to neural networks, transformers and AI agents.
             </p>
             <p class="calls">
               <a class="button primary big" href="/lesson/first-program">Start the first lesson</a>
               <a class="button big" href="/learn">All lessons</a>
             </p>
-            <p class="hero-aside">Free, and no account needed. Nothing to install.</p>
+            <ul class="hero-points">
+              <li><!-- doodle:tick -->About 10 minutes per lesson</li>
+              <li><!-- doodle:tick -->Checks your code as you go</li>
+              <li><!-- doodle:tick -->No sign-up, nothing to install</li>
+            </ul>
             <!-- The other half of the site. It needs accounts, so it shows only where there are some (src/landing.ts). -->
             <p class="hero-teachers" data-account="out" hidden>
               Teaching a class? Set notebooks as assignments, draft them with the assistant, and see and grade what your students hand in.
@@ -110,8 +118,9 @@
           <header class="band-head">
             <h2 id="lessons-title">The lessons</h2>
             <p>
-              Eighteen tracks, from Python for complete beginners to building AI agents you can trust. Each lesson takes about ten minutes: a few steps,
-              a few lines of code per step, hints when you are stuck, and a tutor to ask if you have an account.
+              <!-- count:tracks -->23<!-- /count --> tracks, from Python for complete beginners to building AI agents you can trust. Each lesson takes about ten
+              minutes: a few steps, a few lines of code per step, hints when you are stuck, and a tutor to ask if you have an account. Solving steps earns
+              XP, keeps your streak going and counts towards a daily goal you choose.
             </p>
           </header>
           <ul class="track-list">
@@ -539,10 +548,21 @@
     </main>
 
     <footer class="site-footer">
-      <a href="/privacy">Privacy</a>
-      <a href="/learn">Learn</a>
-      <a href="/playground">Playground</a>
-      <span>Notebook Lab runs Python in your browser. No analytics, no tracking.</span>
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <!-- doodle:mark -->
+          <div>
+            <strong>Mind to Code</strong>
+            <p>Learn Python and AI by writing the code yourself. Python runs in your browser. No analytics, no tracking.</p>
+          </div>
+        </div>
+        <ul class="footer-links">
+          <li><a href="/learn">Course</a></li>
+          <li><a href="/progress">Progress</a></li>
+          <li><a href="/playground">Playground</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+        </ul>
+      </div>
     </footer>
   </body>
 </html>

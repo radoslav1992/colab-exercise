@@ -26,7 +26,7 @@ export function cloudflareMailer(binding: EmailBinding | undefined, from: string
   if (!binding || !sender) return undefined
   return async (m) => {
     try {
-      await binding.send({ from: { name: m.fromName ?? 'Notebook Lab', email: sender }, to: m.to, ...(m.replyTo && { replyTo: m.replyTo }), subject: m.subject, text: m.text, html: m.html })
+      await binding.send({ from: { name: m.fromName ?? 'Mind to Code', email: sender }, to: m.to, ...(m.replyTo && { replyTo: m.replyTo }), subject: m.subject, text: m.text, html: m.html })
     } catch (err) {
       throw new Error(mailError(err))
     }

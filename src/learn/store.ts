@@ -9,7 +9,8 @@
  */
 import { api, ApiError } from '../api.ts'
 import { currentUser, maybeSignedIn, onSessionChange } from '../session.ts'
-import { EMPTY_PROGRESS, emptyLesson, fitForSync, mergeProgress, sameProgress, sanitizeProgress, type CourseProgress, type LessonProgress } from '../../shared/progress.ts'
+import { DAILY_GOALS, EMPTY_PROGRESS, emptyLesson, fitForSync, mergeProgress, sameProgress, sanitizeProgress, type CourseProgress, type LessonProgress } from '../../shared/progress.ts'
+import { claimQuests, dayKey, lessonXp, rewardsBetween, stepXp, XP, type Help, type Reward } from './game.ts'
 import { LESSONS_KEY as KEY, registerLessonStore } from './local.ts'
 
 /** Where the progress on this page is saved, for the line that says so. */
@@ -56,7 +57,7 @@ function persistNow(): void {
   persistTimer = 0
   try {
     // A browser that holds nobody's progress has no entry at all.
-    const nothing = owner === null && !dirty && progress.resetAt === 0 && Object.keys(progress.lessons).length === 0
+    const nothing = owner === null && !dirty && progress.resetAt === 0 && Object.keys(progress.lessons).length === 0 && !progress.activity && !progress.goal && !progress.quests
     if (nothing) localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, JSON.stringify({ owner, dirty, progress }))
   } catch {
@@ -81,13 +82,38 @@ export function getSyncState(): { state: SyncState; error: string } {
   return { state: syncState, error: syncError }
 }
 
-function change(slug: string, update: (lesson: LessonProgress) => LessonProgress, important: boolean): void {
-  progress = { ...progress, lessons: { ...progress.lessons, [slug]: update(lessonProgress(slug)) } }
+function changed(important: boolean): void {
   dirty = true
   if (important) persistNow()
   else persistSoon()
   emit()
   scheduleSync(important ? 300 : 2500)
+}
+
+function change(slug: string, update: (lesson: LessonProgress) => LessonProgress, important: boolean): void {
+  progress = { ...progress, lessons: { ...progress.lessons, [slug]: update(lessonProgress(slug)) } }
+  changed(important)
+}
+
+// --- Rewards ---------------------------------------------------------------------------------------
+
+const rewardListeners = new Set<(rewards: Reward[]) => void>()
+
+/** Hear about quests, badges, streaks and new levels as they are earned in this tab. Returns a function that stops the calls. */
+export function onRewards(listener: (rewards: Reward[]) => void): () => void {
+  rewardListeners.add(listener)
+  return () => rewardListeners.delete(listener)
+}
+
+/** Make a change the learner earned something with, then complete the quests it finished and say what was earned. */
+function earn(make: () => CourseProgress): void {
+  const before = progress
+  const next = make()
+  if (next === before) return
+  progress = claimQuests(next)
+  changed(true)
+  const rewards = rewardsBetween(before, progress)
+  if (rewards.length) for (const listener of rewardListeners) listener(rewards)
 }
 
 // --- What a learner does ---------------------------------------------------------------------------
@@ -104,20 +130,45 @@ export function saveCode(slug: string, stepId: string, text: string): void {
   change(slug, (l) => ({ ...l, code: { ...l.code, [stepId]: { text, at: Date.now() } } }), false)
 }
 
-/** A step passed its check with this code. `total` is how many steps the lesson has: the last one finishes it. */
-export function completeStep(slug: string, stepId: string, code: string, total: number): void {
-  change(
-    slug,
-    (l) => {
-      if (l.steps.includes(stepId)) return l
-      const now = Date.now()
-      const steps = [...l.steps, stepId]
-      const next: LessonProgress = { ...l, steps, code: { ...l.code, [stepId]: { text: code, at: now } }, startedAt: l.startedAt ?? now }
-      if (steps.length >= total && !next.completedAt) next.completedAt = now
-      return next
-    },
-    true,
-  )
+/** What finishing a step gave: its XP, and the bonuses if it was the lesson's last step, finished for the first time. */
+export interface StepReward {
+  step: number
+  lesson: number
+  flawless: number
+}
+
+/**
+ * A step passed its check with this code. `total` is how many steps the lesson has: the last one
+ * finishes it. `help` is how the learner got there: a step solved after a hint earns less, and one
+ * filled in from the shown answer earns nothing and does not count for the daily goal or the streak.
+ */
+export function completeStep(slug: string, stepId: string, code: string, total: number, help: Help = 'none'): StepReward {
+  const reward: StepReward = { step: 0, lesson: 0, flawless: 0 }
+  earn(() => {
+    const l = lessonProgress(slug)
+    if (l.steps.includes(stepId)) return progress
+    const now = Date.now()
+    const steps = [...l.steps, stepId]
+    reward.step = stepXp(help, Boolean(l.completedAt))
+    const next: LessonProgress = { ...l, steps, code: { ...l.code, [stepId]: { text: code, at: now } }, startedAt: l.startedAt ?? now }
+    if (steps.length >= total && !next.completedAt) {
+      next.completedAt = now
+      next.perfect = l.hints === 0 && l.revealed === 0
+      reward.lesson = XP.lesson
+      reward.flawless = next.perfect ? XP.flawless : 0
+    }
+    next.xp = lessonXp(l) + reward.step + reward.lesson + reward.flawless
+    const day = dayKey(new Date(now))
+    const activity = help === 'answer' ? progress.activity : { ...progress.activity, [day]: (progress.activity?.[day] ?? 0) + 1 }
+    return { ...progress, lessons: { ...progress.lessons, [slug]: next }, ...(activity && { activity }) }
+  })
+  return reward
+}
+
+/** Choose how many steps a day to aim for. Lowering the goal can complete today's goal quest at once. */
+export function setDailyGoal(steps: number): void {
+  if (!(DAILY_GOALS as readonly number[]).includes(steps)) return
+  earn(() => (progress.goal?.steps === steps ? progress : { ...progress, goal: { steps, at: Date.now() } }))
 }
 
 export function noteHint(slug: string): void {
@@ -136,6 +187,10 @@ export function restartLesson(slug: string): void {
       const now = Date.now()
       const next: LessonProgress = { ...emptyLesson(), startedAt: now, restartedAt: now }
       if (l.completedAt) next.completedAt = l.completedAt
+      // What the lesson earned stays earned; doing it again earns practice XP only.
+      if (l.completedAt) next.perfect = l.perfect ?? (l.hints === 0 && l.revealed === 0)
+      const xp = lessonXp(l)
+      if (xp > 0) next.xp = xp
       return next
     },
     true,

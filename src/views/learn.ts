@@ -4,8 +4,8 @@
  * also in their account (src/learn/store.ts).
  *
  * The page is laid out like the course page of Cell by Cell: how far the learner is and where to
- * continue at the top, then each track with its drawing and its own progress, and the lessons as
- * cards.
+ * continue at the top, then today's goal, streak and quests, then each track with its drawing and
+ * its own progress, and the lessons as cards.
  */
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { LESSONS, TRACKS, findLesson } from '../learn/content.ts'
@@ -14,6 +14,8 @@ import type { LessonInfo, Level } from '../learn/types.ts'
 import { link } from '../router.ts'
 import { openAuthDialog } from '../ui/auth.ts'
 import { el } from '../ui/dom.ts'
+import { doodle } from '../ui/doodle.ts'
+import { bar, ring, todayPanel } from '../ui/game.ts'
 import { icon } from '../ui/icons.ts'
 import type { View } from './notebook.ts'
 
@@ -51,30 +53,11 @@ function decoration<T extends Element>(node: T): T {
   return node
 }
 
-/** A ring that is filled as far as `share` (0 to 1), with a few characters in the middle. */
-function ring(share: number, label: string): HTMLElement {
-  const size = 64
-  const stroke = 7
-  const radius = (size - stroke) / 2
-  const around = 2 * Math.PI * radius
-  const filled = Math.max(0, Math.min(1, share))
-  const circle = (name: string, extra = '') => `<circle class="${name}" cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="none" stroke-width="${stroke}"${extra}/>`
-  const dash = ` stroke-dasharray="${around.toFixed(2)}" stroke-dashoffset="${(around * (1 - filled)).toFixed(2)}"`
-  const svg = fromMarkup(`<svg class="ring" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${circle('ring-bg')}${circle('ring-fg', dash)}</svg>`)
-  return decoration(el('span', { class: 'ring-wrap' }, [svg, el('span', { class: 'ring-label' }, [label])]))
-}
-
-/** A bar that is filled as far as `share` (0 to 1). */
-function bar(share: number): HTMLElement {
-  const fill = el('span')
-  fill.style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`
-  return decoration(el('span', { class: 'progress-bar' }, [fill]))
-}
-
 export class LearnView implements View {
   readonly root = el('main', { class: 'page learn-page' })
   private readonly stops: Array<() => void>
   private readonly heroEl = el('header', { class: 'learn-hero' })
+  private readonly todayEl = el('div', { class: 'learn-today' })
   private readonly jumpEl = el('nav', { class: 'track-jump', ariaLabel: 'Tracks' })
   private readonly tracksEl = el('div', { class: 'learn-tracks' })
   private readonly noteEl = el('div')
@@ -85,7 +68,7 @@ export class LearnView implements View {
 
   constructor() {
     this.root.id = 'main'
-    document.title = 'Learn · Notebook Lab'
+    document.title = 'Learn · Mind to Code'
     this.levelButtons = LEVELS.map((level) => {
       const choice = el('button', { type: 'button', class: 'seg-button' }, [level])
       choice.addEventListener('click', () => {
@@ -104,6 +87,7 @@ export class LearnView implements View {
     ])
     this.root.append(
       this.heroEl,
+      this.todayEl,
       filters,
       this.jumpEl,
       this.tracksEl,
@@ -122,8 +106,8 @@ export class LearnView implements View {
     const next = LESSONS.find((lesson) => stateFor(lesson).state !== 'done')
     const begun = LESSONS.some((lesson) => stateFor(lesson).state !== 'new')
 
-    const summary = el('div', { class: 'learn-summary' }, [
-      ring(done / LESSONS.length, `${Math.round((done / LESSONS.length) * 100)}%`),
+    const summary = el('div', { class: 'learn-summary card' }, [
+      ring(done / LESSONS.length, 64, 7, 'course-ring', `${Math.round((done / LESSONS.length) * 100)}%`),
       el('div', { class: 'learn-summary-text' }, [
         el('p', { class: 'learn-count' }, [el('strong', {}, [`${done} of ${LESSONS.length} lessons done`])]),
         next
@@ -133,7 +117,7 @@ export class LearnView implements View {
     ])
 
     const intro = el('div', { class: 'learn-hero-text' }, [
-      el('h1', {}, ['Learn Python and AI by building it']),
+      el('h1', {}, ['Learn Python and AI ', el('span', { class: 'underlined' }, ['by building it', doodle('squiggle')])]),
       el('p', { class: 'learn-lead' }, [
         `${TRACKS.length} tracks and ${LESSONS.length} bite-sized lessons in real Python that runs in your browser: from your very first line of code, through NumPy, neural networks and transformers, to building your own AI agents. Go in order or jump to whatever you need today. Every step is checked as you go, with hints when you are stuck.`,
       ]),
@@ -144,6 +128,7 @@ export class LearnView implements View {
       intro.append(el('p', { class: 'learn-teachers' }, ['Teaching a class? ', teachers, ': set notebooks as assignments, build them with the assistant, and see and grade what your students hand in.']))
     }
     this.heroEl.replaceChildren(intro, summary)
+    this.todayEl.replaceChildren(todayPanel(getProgress()))
 
     for (const [i, choice] of this.levelButtons.entries()) {
       const on = LEVELS[i] === this.level
@@ -210,7 +195,7 @@ export class LearnView implements View {
           el('p', { class: 'track-progress' }, [
             el('span', { class: 'visually-hidden' }, [`${doneHere} of ${lessons.length} lessons done`]),
             decoration(el('span', { class: 'track-count' }, [`${doneHere}/${lessons.length}`])),
-            bar(lessons.length ? doneHere / lessons.length : 0),
+            bar(lessons.length ? doneHere / lessons.length : 0, 'progress-bar'),
           ]),
         ]),
         el('ol', { class: 'lesson-grid' }, items),

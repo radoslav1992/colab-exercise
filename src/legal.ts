@@ -42,7 +42,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
       blocks: [
         `The data controller for this site is: ${name}.`,
         `Contact for anything about your data: ${contact}.`,
-        'Notebook Lab has lessons that anybody can take on their own, and notebooks for courses. Where a teacher or university uses it for a course, questions about why your course uses it go to them.',
+        'Mind to Code has lessons that anybody can take on their own, and notebooks for courses. Where a teacher or university uses it for a course, questions about why your course uses it go to them.',
       ],
     },
     {
@@ -61,7 +61,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
     {
       heading: 'Without an account',
       blocks: [
-        'You can take the lessons and use the playground without an account. Your progress in the lessons (which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened), your notebooks, your theme and (if you set one) your Hugging Face token are then kept in this browser\'s storage on your device and are not sent to this site. Clearing the site\'s data in your browser removes them.',
+        'You can take the lessons and use the playground without an account. Your progress in the lessons (which steps and lessons are done and when, the code you typed for each step, how many hints and answers you opened, how many steps you solved on each day, the points (XP) they earned, and the daily goal and quests you chose or completed), your notebooks, your theme and (if you set one) your Hugging Face token are then kept in this browser\'s storage on your device and are not sent to this site. Clearing the site\'s data in your browser removes them.',
       ],
     },
   ]
@@ -74,7 +74,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
           [
             'Your account: name, email address, whether you signed up as a teacher or a student, and the time you signed up. Your password is stored only as a salted PBKDF2 hash, so nobody can read it.',
             'Your sessions: for each browser you are signed in with, a hash of the session cookie and of the session secret, and when the session ends.',
-            'Your progress in the lessons: which steps and lessons are done and when, the code you typed for each step, and how many hints and answers you opened. It is saved to your account so that it follows you to another device. Progress you made in a browser before signing in is added to your account when you sign in or sign up there.',
+            'Your progress in the lessons: which steps and lessons are done and when, the code you typed for each step, how many hints and answers you opened, how many steps you solved on each day, the points (XP) they earned, and the daily goal and quests you chose or completed. It is saved to your account so that it follows you to another device. Progress you made in a browser before signing in is added to your account when you sign in or sign up there.',
             'Course membership: which courses you teach and which you joined, and when you joined.',
             'Invitations: a teacher can invite people to a course by email address. The address is stored with the course, together with when it was invited and when this site last sent it the invitation email, until the person joins or declines, the teacher withdraws the invitation, or the course is deleted. This also holds for the address of somebody who has no account here.',
             'Courses and assignments a teacher makes: names, descriptions, instructions, due dates, points and the starter notebook.',

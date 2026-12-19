@@ -1,5 +1,5 @@
 {
-  // Notebook Lab: a static site (./dist) plus a small Worker that answers /api/* from a D1
+  // Mind to Code: a static site (./dist) plus a small Worker that answers /api/* from a D1
   // database. The Worker stores data only; notebook code runs in the student's browser.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "colab-exercise",
