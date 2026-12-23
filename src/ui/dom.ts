@@ -22,6 +22,11 @@ export function button(label: string, onClick: () => void, className = 'button')
   return node
 }
 
+/** Whether the page fills the window, with panes that scroll on their own (a lesson), or scrolls as a whole. */
+export function fillWindow(on: boolean): void {
+  document.querySelector('.app')?.classList.toggle('is-lesson', on)
+}
+
 let nextId = 1
 
 /** An id that is unique on the page, for label/field pairs. */

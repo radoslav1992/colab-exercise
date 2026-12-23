@@ -1,11 +1,14 @@
 """The tasks of the daily puzzle, the skills test and the exams (/tasks), run under CPython."""
 
+import contextlib
+import io
 import re
 import unittest
 
-from task_runner import REPO, exam_pool, load, name_of
+from task_runner import REPO, errors, exam_pool, load, name_of
 
 FILES, TOOLS = load()
+ERRORS = errors()
 LESSONS = {path.stem for path in (REPO / "lessons").glob("*.md")}
 # The daily puzzle and the test start at once: no NumPy to download.
 PLAIN = ("daily", "test")
@@ -62,6 +65,16 @@ class Tasks(unittest.TestCase):
 
     def test_the_exam_pool_the_server_marks_with_is_up_to_date(self):
         self.assertEqual((REPO / "server/exam-pool.json").read_text(), exam_pool(FILES, TOOLS), "run: npm run exams")
+
+    def test_the_guide_to_errors_shows_code_that_raises_the_error_and_code_that_does_not(self):
+        for guide in ERRORS:
+            with self.subTest(guide["name"]):
+                names = {"total": 12, "words": ["a", "b"], "n": 3}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(Exception) as caught:
+                        exec(compile(guide["bad"], "<bad>", "exec"), dict(names))
+                    self.assertEqual(type(caught.exception).__name__, guide["name"])
+                    exec(compile(guide["good"], "<good>", "exec"), dict(names))
 
 
 if __name__ == "__main__":

@@ -270,7 +270,7 @@ export function register(suite, env) {
     await page.waitForSelector('.cell')
     await page.waitForFunction(() => document.title.startsWith('00-check-your-setup.ipynb'))
     await page.getByRole('button', { name: 'Sign in' }).waitFor()
-    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'Playground'], 'signed out: the lessons and the playground, no courses')
+    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'Practice', 'Playground'], 'signed out: the lessons and the playground, no courses')
     assertEqual(await page.locator('.brand').getAttribute('href'), '/', 'the brand leads to the landing page')
     await runCell(page, 1)
     assertIncludes(await outputText(page, 1), 'emscripten', 'Python runs for a visitor who is not signed in')
@@ -312,7 +312,7 @@ export function register(suite, env) {
     const tp = await teacherCtx.newPage()
     const teacherProblems = watch(tp)
     await signUp(tp, teacher)
-    assertEqual(await tp.locator('.site-nav a').allInnerTexts(), ['Learn', 'My courses', 'Playground'], 'navigation for somebody who is signed in')
+    assertEqual(await tp.locator('.site-nav a').allInnerTexts(), ['Learn', 'Practice', 'My courses', 'Playground'], 'navigation for somebody who is signed in')
     assertEqual(await tp.locator('.brand').getAttribute('href'), '/courses', 'signed in, the brand leads to "My courses"')
     assertEqual(await tp.locator('main svg.doodle-no-courses').count(), 1, 'a new teacher sees the drawing of an empty notebook, once')
     assertEqual(await tp.locator('.account-link').innerText(), 'Tess Teacher', 'the account link shows the name')
@@ -940,7 +940,7 @@ print("RESULTS" + json.dumps(results))
     await teacherPage.goto(`${base}/course?id=${courseId}`)
     await teacherPage.locator('table.roster').waitFor()
     const seen = []
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 11; i++) {
       await teacherPage.keyboard.press('Tab')
       seen.push(
         await teacherPage.evaluate(() => {
@@ -950,7 +950,7 @@ print("RESULTS" + json.dumps(results))
         }),
       )
     }
-    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Mind to Code', 'Learn', 'My courses', 'Playground', '0 day streak, 0/5 steps of today’s goal,', 'Tess Teacher', 'Switch to the dark theme', 'My courses', 'Copy'], 'tab order')
+    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Mind to Code', 'Learn', 'Practice', 'My courses', 'Playground', '0 day streak, 0/5 steps of today’s goal,', 'Tess Teacher', 'Switch to the dark theme', 'My courses', 'Copy'], 'tab order')
     assert(seen.every((s) => s.outline), `every focused element shows a focus outline (${JSON.stringify(seen.filter((s) => !s.outline))})`)
     // A dialog takes the keyboard, and Escape closes it.
     await teacherPage.getByRole('button', { name: 'New code' }).click()
@@ -1146,7 +1146,7 @@ export function registerWithoutDatabase(suite, env) {
     await page.waitForLoadState('networkidle')
     assertEqual(responses.filter(([path]) => path.startsWith('/api/')), [['/api/config', 200]], 'the page asks the API one thing: what this deployment offers')
     assertEqual(await page.getByRole('button', { name: 'Sign in' }).count(), 0, 'no sign-in button that cannot work')
-    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'Playground'], 'no course navigation')
+    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'Practice', 'Playground'], 'no course navigation')
     await runCell(page, 1)
     assertIncludes(await outputText(page, 1), 'emscripten', 'the playground works')
     await waitIdle(page)

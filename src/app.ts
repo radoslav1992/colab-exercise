@@ -13,8 +13,9 @@ import { invitedAddress } from '../shared/invite.ts'
 import { getProgress, onProgress } from './learn/store.ts'
 import { samples } from './samples.ts'
 import { themeSwitch } from './theme.ts'
+import { AskCorner } from './ui/ask.ts'
 import { openAuthDialog, type AuthMode } from './ui/auth.ts'
-import { el } from './ui/dom.ts'
+import { el, fillWindow } from './ui/dom.ts'
 import { doodle, emptyState } from './ui/doodle.ts'
 import { statPill, Toaster } from './ui/game.ts'
 import { takeFlash } from './ui/flash.ts'
@@ -31,6 +32,11 @@ import { WorkView } from './views/work.ts'
 
 /** The pages of the self-paced course, with every lesson's text: loaded when one of them is opened. */
 const learnPages = () => Promise.all([import('./views/learn.ts'), import('./views/lesson.ts'), import('./views/progress.ts')]).then(([learn, lesson, progress]) => ({ ...learn, ...lesson, ...progress }))
+/** Practice: the puzzle of the day, review, the skills test, the exams, certificates and the guide to errors. */
+const practicePages = () =>
+  Promise.all([import('./views/practice.ts'), import('./views/daily.ts'), import('./views/recall.ts'), import('./views/test.ts'), import('./views/exam.ts'), import('./views/certificates.ts'), import('./views/errors.ts')]).then(
+    ([practice, daily, recall, test, exam, certificates, errors]) => ({ ...practice, ...daily, ...recall, ...test, ...exam, ...certificates, ...errors }),
+  )
 
 class ErrorView implements View {
   readonly root = el('main', { class: 'page' })
@@ -58,6 +64,7 @@ export class App {
   /** Streak, today's goal and level, from the progress in the lessons. */
   private readonly pill = el('span', { class: 'stat-pill-host' })
   private readonly toaster = new Toaster()
+  private readonly ask = new AskCorner()
   private readonly banner = el('p', { class: 'site-banner' })
   private readonly host = el('div', { class: 'view-host', id: 'content' })
   private view: View | null = null
@@ -90,14 +97,16 @@ export class App {
         el('div', { class: 'footer-brand' }, [doodle('mark'), el('div', {}, [el('strong', {}, ['Mind to Code']), el('p', {}, ['Learn Python and AI by writing the code yourself. Python runs in your browser. No analytics, no tracking.'])])]),
         el('ul', { class: 'footer-links' }, [
           el('li', {}, [link({ view: 'learn' }, 'Course')]),
+          el('li', {}, [link({ view: 'practice' }, 'Practice')]),
           el('li', {}, [link({ view: 'progress' }, 'Progress')]),
+          el('li', {}, [link({ view: 'errors' }, 'Python errors')]),
           el('li', {}, [link({ view: 'playground' }, 'Playground')]),
           el('li', {}, [link({ view: 'privacy' }, 'Privacy')]),
         ]),
       ]),
     ])
     this.root.classList.add('app')
-    this.root.append(skip, header, this.banner, this.host, footer, this.toaster.root)
+    this.root.append(skip, header, this.banner, this.host, footer, this.ask.root, this.toaster.root)
     this.drawPill()
     onProgress(() => this.drawPill())
     this.renderHeader()
@@ -147,6 +156,7 @@ export class App {
     }
     // The lessons and the playground need no account; a teacher's and a student's courses do.
     this.nav.replaceChildren(item({ view: 'learn' }, 'Learn', current === 'learn' || current === 'lesson'))
+    this.nav.append(item({ view: 'practice' }, 'Practice', ['practice', 'daily', 'review', 'test', 'exam', 'errors', 'certificates'].includes(current)))
     if (user) this.nav.append(item({ view: 'courses' }, 'My courses', ['courses', 'course', 'assignment', 'starter', 'submission'].includes(current)))
     // The assistant builds notebooks and assignments, which is a teacher's work, and the link shows only
     // where the deployment has it switched on. Anybody who is signed in can open its address.
@@ -189,8 +199,7 @@ export class App {
   private show(route: Route): void {
     this.route = route
     this.renderHeader()
-    // A lesson fills the window: its two panes scroll, the page does not (src/styles.css).
-    this.root.classList.toggle('is-lesson', route.view === 'lesson')
+    this.ask.show(route)
     const user = currentUser()
     const needsAccount = (key: string, make: (user: User) => View | Promise<View>): [string, () => View | Promise<View>] => {
       if (!this.sessionReady) return ['loading', loadingView]
@@ -228,6 +237,32 @@ export class App {
       case 'progress':
         key = 'progress'
         make = async () => new (await learnPages()).ProgressView()
+        break
+      case 'practice':
+        ;[key, make] = ['practice', async () => new (await practicePages()).PracticeView()]
+        break
+      case 'daily':
+        ;[key, make] = ['daily', async () => new (await practicePages()).DailyView()]
+        break
+      case 'review':
+        ;[key, make] = ['review', async () => new (await practicePages()).RecallView()]
+        break
+      case 'test':
+        ;[key, make] = ['test', async () => new (await practicePages()).TestView()]
+        break
+      case 'errors':
+        ;[key, make] = ['errors', async () => new (await practicePages()).ErrorsView()]
+        break
+      case 'exam':
+        // Signed out, the page shows the exams all the same, and says what an account is for.
+        ;[key, make] = this.sessionReady ? [`exam:${accountsAvailable()}:${user?.id ?? ''}`, async () => new (await practicePages()).ExamView()] : ['loading', loadingView]
+        break
+      case 'certificates':
+        ;[key, make] = needsAccount('certificates', async () => new (await practicePages()).CertificatesView())
+        break
+      case 'certificate':
+        // The server says whether it is the caller's own, so the page waits until it is known who that is.
+        ;[key, make] = this.sessionReady ? [`certificate:${route.id}:${user?.id ?? ''}`, async () => new (await practicePages()).CertificateView(route.id)] : ['loading', loadingView]
         break
       case 'courses':
         ;[key, make] = needsAccount('courses', (u) => new CoursesView(u))
@@ -339,6 +374,8 @@ export class App {
     this.view?.destroy()
     this.view = view
     this.host.replaceChildren(view.root)
+    // A lesson fills the window: its two panes scroll, the page does not (src/styles.css). A view that changes between the two says so itself.
+    fillWindow(view.root.matches('.lesson') || view.root.querySelector(':scope > .lesson') !== null)
   }
 }
 

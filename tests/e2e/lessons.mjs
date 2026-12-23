@@ -136,7 +136,7 @@ export function register(suite, env) {
     assertEqual(await page.locator('.learn-teachers a').getAttribute('href'), '/#teachers', 'teachers are pointed to their part')
     const start = page.locator('.learn-summary a')
     assertEqual([await start.innerText(), await start.getAttribute('href')], [`Start: ${first.title}`, `/lesson/${LESSON_ORDER[0]}`], 'the button leads to the first lesson')
-    assertEqual(await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('aria-current')])), [['Learn', 'page'], ['Playground', null]], 'the navigation marks the lessons')
+    assertEqual(await page.locator('.site-nav a').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('aria-current')])), [['Learn', 'page'], ['Practice', null], ['Playground', null]], 'the navigation marks the lessons')
     assert(requests.every((path) => !/pyodide|worker/.test(path)), 'the map does not load Python')
     assertEqual(await page.evaluate(() => document.cookie), '', 'no cookie')
 
@@ -202,7 +202,8 @@ export function register(suite, env) {
     const traceback = await cell(page).locator('.output-error').innerText()
     assertIncludes(traceback, "NameError: name 'tex' is not defined", 'the error of Python')
     assertIncludes(traceback, '<cell [1]>', 'the traceback points at this step')
-    assertEqual(oneLine(await cell(page).locator('.step-feedback').innerText()), 'Your code stopped with an error. The last line of the message below says what went wrong.', 'the feedback says where to look')
+    assertIncludes(oneLine(await cell(page).locator('.step-feedback').innerText()), 'Your code uses a name that Python does not know yet.', 'the feedback says what the error means')
+    assertEqual(await cell(page).locator('.step-feedback a').getAttribute('href'), '/errors#nameerror', 'and where to read more')
 
     // Hints, one at a time.
     await current(page).getByRole('button', { name: 'Hint', exact: true }).click()
@@ -357,7 +358,7 @@ export function register(suite, env) {
     assertEqual(await page.locator('.cal-grid').getAttribute('aria-label'), 'In the last 26 weeks you practised on 1 day and solved 5 steps.', 'the calendar, in words')
     assertEqual(await page.locator('.cal-grid .cal-day.is-today').getAttribute('data-level'), '2', 'today is coloured by its five steps')
     assertEqual(await page.locator('.badge-card.is-earned .bc-head strong').allInnerTexts(), ['First run', 'Scholar', 'Flawless'], 'the badges earned so far')
-    assertEqual(await page.locator('.badge-card').count(), 13, 'among all the badges')
+    assertEqual(await page.locator('.badge-card').count(), 15, 'among all the badges')
     assertEqual(await page.locator('.track-rows .track-count').allInnerTexts(), TRACKS.map((track) => `${track.id === 'next-word' ? 1 : 0}/${track.lessons.length}`), 'every track, with its count')
     // The daily goal is the learner's choice, and is kept.
     assertEqual(await page.locator('.goal-picker [aria-pressed=true]').innerText(), 'Regular 5', 'five steps a day to begin with')
@@ -422,7 +423,7 @@ export function register(suite, env) {
     assertEqual(answer.progress.lessons.tokens.steps, ['split'], 'the step went to the account')
     await page.waitForFunction(() => document.querySelector('.lesson-save-note')?.textContent === 'Your progress is saved to your account.')
     assertEqual(await mapState(page), { count: done(0), states: ['Text becomes tokens: 1 of 5 steps'] }, 'nothing was lost by signing up')
-    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'My courses', 'Playground'], 'the navigation of a learner with an account')
+    assertEqual(await page.locator('.site-nav a').allInnerTexts(), ['Learn', 'Practice', 'My courses', 'Playground'], 'the navigation of a learner with an account')
     assertEqual(await page.locator('.brand').getAttribute('href'), '/learn', 'for a learner the brand leads to the lessons')
     const mine = await stored(page)
     assert(typeof mine.owner === 'string' && mine.dirty === false, 'the browser knows whose progress it holds, and that the account has it')
@@ -441,7 +442,11 @@ export function register(suite, env) {
     assertEqual(await cells(page2).first().locator('.cm-content').innerText(), 'words = text.split()\nprint(words)', 'with the code that passed on the other browser')
     assertEqual(await stepTitle(page2), 'Step 2 of 5', 'and the next step is open')
     // The second step needs `words` from the first, which ran in another browser: it is run again here.
-    const secondSave = saved(page2)
+    // Opening the answer is saved too, and may go first: this waits for the save that has the step.
+    const secondSave = page2.waitForResponse(async (response) => {
+      if (new URL(response.url()).pathname !== '/api/lessons/progress' || response.request().method() !== 'PUT' || response.status() !== 200) return false
+      return (await response.json()).progress.lessons.tokens.steps.includes('vocabulary')
+    })
     await passWithAnswer(page2)
     assertEqual((await (await secondSave).json()).progress.lessons.tokens.steps, ['split', 'vocabulary'], 'both steps are in the account')
 

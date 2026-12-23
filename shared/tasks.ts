@@ -243,3 +243,6 @@ export function sameResult(a: unknown, b: unknown): boolean {
   }
   return a === b
 }
+
+/** Whether the starter's gap is still there: a line that is only `...`. */
+export const hasGap = (code: string): boolean => /^\s*\.\.\.\s*$/m.test(code)

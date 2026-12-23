@@ -7,9 +7,18 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent.parent
 
 
-def load():
+def _read():
     out = subprocess.run(["node", "--disable-warning=ExperimentalWarning", "scripts/tasks-json.ts"], cwd=REPO, check=True, capture_output=True, text=True).stdout
-    data = json.loads(out)
+    return json.loads(out)
+
+
+def errors():
+    """The examples of the guide to errors (src/learn/errors.ts)."""
+    return _read()["errors"]
+
+
+def load():
+    data = _read()
     tools = {}
     exec(data["harness"], tools)
     return data["files"], tools

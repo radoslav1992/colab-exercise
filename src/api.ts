@@ -13,6 +13,8 @@
 import type { AssistantAsk, AssistantReply, AssistantStatus } from '../shared/assistant.ts'
 import { SESSION_HEADER, type AssignmentState, type Role, type StudentStatus } from '../shared/limits.ts'
 import type { CourseProgress } from '../shared/progress.ts'
+import type { AskQuestion, AskReply } from '../shared/ask.ts'
+import type { Certificate, ExamKind, ExamStatus } from '../shared/exam.ts'
 import type { TutorAsk, TutorReply, TutorStatus } from '../shared/tutor.ts'
 import { SECRET_KEY } from './keys.ts'
 
@@ -352,6 +354,17 @@ export const api = {
   tutorStatus: () => request<TutorStatus>('GET', '/tutor'),
   /** One question about one step of a lesson. An error carries `left` in its data when the server knows it. */
   askTutor: (body: TutorAsk) => request<TutorReply>('POST', '/tutor', { body }),
+  /** A question to the tutor in the corner of a page. It comes out of the same allowance. */
+  askCorner: (body: AskQuestion) => request<AskReply>('POST', '/tutor/ask', { body }),
+  /** The exams: what is running, how the last attempts went, and when the next may start. */
+  examStatus: () => request<ExamStatus>('GET', '/exam'),
+  startExam: (kind: ExamKind) => request<ExamStatus>('POST', '/exam/start', { body: { kind } }),
+  /** What the learner's function returned for the cases of the task at this place, or null to leave it empty. */
+  answerExam: (attempt: string, task: number, results: unknown[] | null) => request<ExamStatus>('POST', '/exam/answer', { body: { attempt, task, results } }),
+  finishExam: (attempt: string) => request<ExamStatus>('POST', '/exam/finish', { body: { attempt } }),
+  certificates: () => request<{ certificates: Certificate[] }>('GET', '/certificates'),
+  makeCertificate: (subject: string, name: string) => request<{ certificate: Certificate }>('POST', '/certificates', { body: { subject, name } }),
+  certificate: (id: string) => request<{ certificate: Certificate; mine: boolean }>('GET', `/certificates/${seg(id)}`),
   /** Whether this site has the assistant, and how many messages this account has left today. */
   assistantStatus: () => request<AssistantStatus>('GET', '/assistant'),
   /** One message to the assistant, with the notebook's cells as they stand. */

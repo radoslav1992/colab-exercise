@@ -16,6 +16,7 @@ import { api, ApiError } from '../api.ts'
 import { accountsAvailable, currentUser, onSessionChange } from '../session.ts'
 import { findLesson, lessonNumber, LESSON_ORDER, LESSONS, loadLesson, nextLesson, trackOf } from '../learn/content.ts'
 import { levelInfo, totalXp, type Help } from '../learn/game.ts'
+import { explainError } from '../learn/errors.ts'
 import { completeStep, getProgress, getSyncState, lessonProgress, noteAnswerShown, noteHint, onProgress, restartLesson, saveCode, startLesson, type StepReward } from '../learn/store.ts'
 import { CHECK_PRELUDE, type Lesson, type Step } from '../learn/types.ts'
 import { renderMarkdown } from '../notebook/markdown.ts'
@@ -26,30 +27,17 @@ import type { RunError, Status } from '../runtime/protocol.ts'
 import { openAuthDialog } from '../ui/auth.ts'
 import { button, el, uid } from '../ui/dom.ts'
 import { bar, levelBar } from '../ui/game.ts'
+import { iconButton, markdown } from '../ui/bench.ts'
 import { createEditor } from '../ui/editor.ts'
-import { icon, type IconName } from '../ui/icons.ts'
+import { icon } from '../ui/icons.ts'
 import { renderOutput } from '../ui/output.ts'
 import type { View } from './notebook.ts'
 
 /** A gap the learner has not filled in yet: a bare `...`, as every starter has. */
-const GAP = /(?<![\w.])\.\.\.(?![\w.])/
+export const GAP = /(?<![\w.])\.\.\.(?![\w.])/
 
 /** Text of one step's output beyond this is dropped, so a runaway loop cannot fill the memory. */
 const MAX_OUTPUT_CHARS = 200_000
-
-function markdown(source: string, className: string): HTMLElement {
-  const node = el('div', { class: `markdown ${className}` })
-  // Lesson texts are this project's own files, and go through the sanitizer like every other Markdown.
-  node.innerHTML = renderMarkdown(source)
-  return node
-}
-
-/** A button with an icon before its words. */
-function iconButton(name: IconName, label: string, onClick: () => void, className = 'button small'): HTMLButtonElement {
-  const node = el('button', { type: 'button', class: className }, [icon(name), label])
-  node.addEventListener('click', onClick)
-  return node
-}
 
 /** The first sentence of a step's text, as plain words: what a step that is still to come shows. */
 function teaser(source: string): string {
@@ -606,6 +594,10 @@ export class LessonView implements View {
       button('Do this lesson again', () => this.restart()),
     ])
     const earned = this.earned
+    // The last lesson of a track: a certificate is ready.
+    const track = trackOf(this.lesson.slug)
+    const whole = accountsAvailable() && track?.lessons.every((slug) => getProgress().lessons[slug]?.completedAt)
+    const certificate = whole ? el('p', { class: 'complete-certificate' }, [icon('award'), `You finished every lesson of “${track!.title}”. `, link({ view: 'certificates' }, 'Get your certificate')]) : null
     const lines = earned
       ? el('ul', { class: 'xp-lines' }, [
           earned.lesson ? el('li', {}, [el('span', {}, ['All steps done']), el('span', {}, [`+${earned.lesson} XP`])]) : null,
@@ -613,7 +605,7 @@ export class LessonView implements View {
         ])
       : null
     const recap = el('div', { class: 'recap' }, [markdown(this.lesson.recap, 'lesson-recap')])
-    const parts: Array<HTMLElement | null> = [el('h2', {}, ['Lesson finished']), earned?.lesson ? lines : null, recap, el('div', { class: 'complete-level' }, [levelBar(levelInfo(totalXp(getProgress())))]), buttons]
+    const parts: Array<HTMLElement | null> = [el('h2', {}, ['Lesson finished']), earned?.lesson ? lines : null, recap, certificate, el('div', { class: 'complete-level' }, [levelBar(levelInfo(totalXp(getProgress())))]), buttons]
     this.endEl.replaceChildren(...parts.filter((node): node is HTMLElement => node !== null))
   }
 
@@ -717,7 +709,7 @@ export class LessonView implements View {
       if (error) {
         if (error.ename === 'RuntimeRestarted') return
         view.appendOutput({ output_type: 'error', ename: error.ename, evalue: error.evalue, traceback: error.traceback })
-        view.showFeedback('error', 'Your code stopped with an error. The last line of the message below says what went wrong.')
+        view.showFeedback('error', explainError(error.ename))
         return
       }
       const failed = await this.quiet(step.check)

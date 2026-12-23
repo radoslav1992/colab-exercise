@@ -21,6 +21,18 @@ export type Route =
   | { view: 'lesson'; slug: string }
   /** What a learner has done: level, streak, daily goal, badges and every track. */
   | { view: 'progress' }
+  /** What there is to practise besides the lessons: the puzzle of the day, review, the skills test and the exams. */
+  | { view: 'practice' }
+  | { view: 'daily' }
+  | { view: 'review' }
+  | { view: 'test' }
+  | { view: 'exam' }
+  /** Python's error messages in plain words. */
+  | { view: 'errors' }
+  /** The learner's certificates, and those they can make. */
+  | { view: 'certificates' }
+  /** One certificate, for anybody who has its address. */
+  | { view: 'certificate'; id: string }
   | { view: 'courses' }
   | { view: 'course'; id: string }
   | { view: 'assignment'; id: string }
@@ -34,7 +46,7 @@ export type Route =
   | { view: 'not-found' }
 
 /** The pages of the app, which the build writes next to index.html. Keep in step with `parseRoute`. */
-export const PAGES = ['playground', 'learn', 'progress', 'courses', 'course', 'assignment', 'starter', 'submission', 'assistant', 'account', 'privacy', 'reset'] as const
+export const PAGES = ['playground', 'learn', 'progress', 'practice', 'daily', 'review', 'test', 'exam', 'errors', 'certificates', 'certificate', 'courses', 'course', 'assignment', 'starter', 'submission', 'assistant', 'account', 'privacy', 'reset'] as const
 
 /** The lessons' pages, which the build also writes: "lesson/tokens" is the file lesson/tokens.html. */
 export const LESSON_PAGES: string[] = LESSON_ORDER.map((slug) => `lesson/${slug}`)
@@ -60,6 +72,16 @@ export function parseRoute(location: { pathname: string; search: string }): Rout
       return { view: 'learn' }
     case '/progress':
       return { view: 'progress' }
+    case '/practice':
+    case '/daily':
+    case '/review':
+    case '/test':
+    case '/exam':
+    case '/errors':
+    case '/certificates':
+      return { view: path.slice(1) as 'practice' | 'daily' | 'review' | 'test' | 'exam' | 'errors' | 'certificates' }
+    case '/certificate':
+      return ID.test(id) ? { view: 'certificate', id } : { view: 'not-found' }
     case '/courses':
       return { view: 'courses' }
     case '/course':
@@ -96,6 +118,7 @@ export function hrefFor(route: Route): string {
     case 'course':
     case 'assignment':
     case 'starter':
+    case 'certificate':
       return `/${route.view}?id=${route.id}`
     case 'submission':
       return `/submission?id=${route.assignment}&student=${route.student}`
