@@ -9,8 +9,8 @@
  */
 import { api, ApiError } from '../api.ts'
 import { currentUser, maybeSignedIn, onSessionChange } from '../session.ts'
-import { DAILY_GOALS, EMPTY_PROGRESS, emptyLesson, fitForSync, mergeProgress, sameProgress, sanitizeProgress, type CourseProgress, type LessonProgress } from '../../shared/progress.ts'
-import { claimQuests, dayKey, lessonXp, rewardsBetween, stepXp, XP, type Help, type Reward } from './game.ts'
+import { DAILY_GOALS, EMPTY_PROGRESS, emptyLesson, fitForSync, mergeProgress, sameProgress, sanitizeProgress, type CourseProgress, type LessonProgress, type ReviewItem } from '../../shared/progress.ts'
+import { claimQuests, dailyXp, dayKey, lessonXp, nextReview, reviewKey, rewardsBetween, stepXp, XP, type Help, type Reward } from './game.ts'
 import { LESSONS_KEY as KEY, registerLessonStore } from './local.ts'
 
 /** Where the progress on this page is saved, for the line that says so. */
@@ -57,7 +57,7 @@ function persistNow(): void {
   persistTimer = 0
   try {
     // A browser that holds nobody's progress has no entry at all.
-    const nothing = owner === null && !dirty && progress.resetAt === 0 && Object.keys(progress.lessons).length === 0 && !progress.activity && !progress.goal && !progress.quests
+    const nothing = owner === null && !dirty && progress.resetAt === 0 && Object.keys(progress.lessons).length === 0 && !progress.activity && !progress.goal && !progress.quests && !progress.reviews && !progress.daily
     if (nothing) localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, JSON.stringify({ owner, dirty, progress }))
   } catch {
@@ -159,10 +159,46 @@ export function completeStep(slug: string, stepId: string, code: string, total: 
     }
     next.xp = lessonXp(l) + reward.step + reward.lesson + reward.flawless
     const day = dayKey(new Date(now))
-    const activity = help === 'answer' ? progress.activity : { ...progress.activity, [day]: (progress.activity?.[day] ?? 0) + 1 }
-    return { ...progress, lessons: { ...progress.lessons, [slug]: next }, ...(activity && { activity }) }
+    const activity = help === 'answer' ? progress.activity : practised(day)
+    // A step that needed help comes back for review tomorrow.
+    const key = reviewKey(slug, stepId)
+    const reviews = help === 'none' ? progress.reviews : { ...progress.reviews, [key]: nextReview(progress.reviews?.[key], true, now) }
+    return { ...progress, lessons: { ...progress.lessons, [slug]: next }, ...(activity && { activity }), ...(reviews && { reviews }) }
   })
   return reward
+}
+
+/** The activity log with one more step on this day. */
+const practised = (day: string): Record<string, number> => ({ ...progress.activity, [day]: (progress.activity?.[day] ?? 0) + 1 })
+
+/** A step was solved again in review. Returns when it comes back, and the XP it earned. */
+export function completeReview(slug: string, stepId: string, help: Help): { item: ReviewItem; xp: number } {
+  const now = Date.now()
+  const key = reviewKey(slug, stepId)
+  const item = nextReview(progress.reviews?.[key], help !== 'none', now)
+  const xp = help === 'answer' ? 0 : XP.practice
+  earn(() => {
+    const l = lessonProgress(slug)
+    return {
+      ...progress,
+      lessons: { ...progress.lessons, [slug]: { ...l, xp: lessonXp(l) + xp } },
+      reviews: { ...progress.reviews, [key]: item },
+      ...(help !== 'answer' && { activity: practised(dayKey(new Date(now))) }),
+    }
+  })
+  return { item, xp }
+}
+
+/** The puzzle of `day` was solved. Only the first time counts. Returns the XP it earned. */
+export function completeDaily(day: string, help: Help, tries: number): number {
+  if (progress.daily?.[day]) return 0
+  const now = Date.now()
+  earn(() => ({
+    ...progress,
+    daily: { ...progress.daily, [day]: { help, tries, at: now } },
+    ...(help !== 'answer' && { activity: practised(dayKey(new Date(now))) }),
+  }))
+  return dailyXp(help)
 }
 
 /** Choose how many steps a day to aim for. Lowering the goal can complete today's goal quest at once. */

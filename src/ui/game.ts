@@ -142,6 +142,8 @@ export function statPill(progress: CourseProgress): HTMLAnchorElement {
 }
 
 const BADGE_ICONS: Record<BadgeIcon, IconName> = {
+  puzzle: 'puzzle',
+  review: 'restart',
   steps: 'steps',
   cap: 'cap',
   flame: 'flame',

@@ -36,6 +36,9 @@ const PATHS = {
   lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
   sparkle: '<path d="M7 2.5l1.2 3.3 3.3 1.2-3.3 1.2L7 11.5 5.8 8.2 2.5 7l3.3-1.2zM12.2 10.5v3M10.7 12h3"/>',
   levelup: '<path d="M4 8.5l4-4 4 4M4 12.5l4-4 4 4"/>',
+  puzzle: '<path d="M2.5 5.5h3.2a1.7 1.7 0 1 1 2.6 0h3.2v3a1.7 1.7 0 1 1 0 2.4v2.6h-9z"/>',
+  clock: '<circle cx="8" cy="8" r="5.8"/><path d="M8 4.8V8l2.2 1.6"/>',
+  award: '<circle cx="8" cy="6" r="4"/><path d="M5.6 9.3L4.5 14 8 12.2 11.5 14l-1.1-4.7"/>',
   code: '<path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/>',
 } as const
 

@@ -28,11 +28,12 @@ import {
 import type { AssistantReply, AssistantStatus } from '../shared/assistant.ts'
 import { invitationLink, invitationSubject, invitationText } from '../shared/invite.ts'
 import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
-import { TUTOR_LIMITS, TUTOR_PER_DAY, TUTOR_PER_VISITOR, type TutorReply, type TutorStatus } from '../shared/tutor.ts'
+import { TUTOR_LIMITS, TUTOR_PER_DAY, TUTOR_PER_VISITOR, type TutorStatus } from '../shared/tutor.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
 import { RateLimiter } from './rate-limit.ts'
+import { examRoutes } from './exam.ts'
 import { ASSIGNMENT_COLUMNS, type AssignmentRow, type CourseRow, type SqlDb, type UserRow } from './sql.ts'
-import type { LessonSource, TutorModel } from './tutor.ts'
+import type { LessonSource, TutorModel, TutorPrompt } from './tutor.ts'
 
 export const SESSION_COOKIE = 'notebook_lab_session'
 export const SESSION_DAYS = 30
@@ -577,6 +578,10 @@ export function createApi(opts: ApiOptions) {
     }
     return fail(c, 409, 'Your progress is being saved from another device. It will be saved again in a moment.')
   })
+
+  // --- Exams and certificates (server/exam.ts) -------------------------------------------------------
+
+  examRoutes(app, { db, now, progressOf: async (userId) => (await storedProgress(userId))?.progress ?? null, readJson, fail, body: smallBody })
 
   // --- Configuration and accounts -----------------------------------------------------------------
 
@@ -1546,19 +1551,8 @@ export function createApi(opts: ApiOptions) {
     return c.json(status)
   })
 
-  // One question about one step. The lesson, the step and its answer are looked up here, so all a
-  // caller can add is their own code, its output and a short question: this cannot be used as a
-  // general way to reach the model. Nothing about the question is stored, only that one was answered.
-  app.post('/tutor', smallBody, async (c) => {
-    if (!tutor || !findLesson) return c.json({ error: 'The tutor is not available here.' }, 503)
-    const user = c.get('user')
-    if (!user) return fail(c, 401, 'Sign in to ask the tutor.')
-    const { readTutorAsk, tutorPrompt, tutorReply, tutorStep } = await import('./tutor.ts')
-    const ask = readTutorAsk(await readJson(c))
-    const lesson = ask && (await findLesson(ask.lesson))
-    const found = ask && lesson ? tutorStep(lesson, ask.step) : null
-    if (!ask || !lesson || !found) return fail(c, 400, 'That question could not be read. Reload the page and try again.')
-
+  /** Ask the tutor's model within the daily limits, and answer with what `read` makes of its reply. */
+  const askModel = async (c: Ctx, user: UserRow, prompt: TutorPrompt, read: (answer: Awaited<ReturnType<TutorModel>>) => object) => {
     const key = `tutor:u:${user.id}`
     const usedUp = () => fail(c, 429, `You have asked your ${tutorPerVisitor} questions for today. The tutor is back tomorrow, and the hints still work.`, { left: 0 })
     if (!(await limiter.hit(key, tutorPerVisitor, DAY_MS))) return usedUp()
@@ -1580,18 +1574,42 @@ export function createApi(opts: ApiOptions) {
     }
 
     try {
-      const answer = await tutor.ask(tutorPrompt(lesson, found.step, found.number, ask))
-      const reply: TutorReply = {
-        answer: 'declined' in answer ? 'The tutor cannot help with that one. Ask about this step, or open a hint.' : tutorReply(answer.text.slice(0, TUTOR_LIMITS.reply)),
-        left: await tutorLeft(user.id),
-      }
-      return c.json(reply)
+      return c.json({ ...read(await tutor!.ask(prompt)), left: await tutorLeft(user.id) })
     } catch (err) {
       // The question was counted before it was asked, so that many at once cannot slip past the limit. It was not answered: give it back.
       await giveBack()
       console.error('The tutor could not answer:', err)
       return c.json({ error: 'The tutor could not answer just now. Try again in a minute.', left: await tutorLeft(user.id) }, 502)
     }
+  }
+
+  // One question about one step. The lesson, the step and its answer are looked up here, so all a
+  // caller can add is their own code, its output and a short question: this cannot be used as a
+  // general way to reach the model. Nothing about the question is stored, only that one was answered.
+  app.post('/tutor', smallBody, async (c) => {
+    if (!tutor || !findLesson) return c.json({ error: 'The tutor is not available here.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to ask the tutor.')
+    const { readTutorAsk, tutorPrompt, tutorReply, tutorStep } = await import('./tutor.ts')
+    const ask = readTutorAsk(await readJson(c))
+    const lesson = ask && (await findLesson(ask.lesson))
+    const found = ask && lesson ? tutorStep(lesson, ask.step) : null
+    if (!ask || !lesson || !found) return fail(c, 400, 'That question could not be read. Reload the page and try again.')
+
+    return askModel(c, user, tutorPrompt(lesson, found.step, found.number, ask), (answer) => ({
+      answer: 'declined' in answer ? 'The tutor cannot help with that one. Ask about this step, or open a hint.' : tutorReply(answer.text.slice(0, TUTOR_LIMITS.reply)),
+    }))
+  })
+
+  // The tutor in the corner of a page (server/ask.ts). It comes out of the same allowance.
+  app.post('/tutor/ask', smallBody, async (c) => {
+    if (!tutor) return c.json({ error: 'The tutor is not available here.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to ask the tutor.')
+    const { askPrompt, askReply, readAsk } = await import('./ask.ts')
+    const ask = readAsk(await readJson(c))
+    if (!ask) return fail(c, 400, 'That question could not be read. It may be too long.')
+    return askModel(c, user, askPrompt(ask), (answer) => ('declined' in answer ? { answer: 'The tutor cannot help with that one. Ask about Python, AI or this site.', pages: [] } : askReply(answer.text)))
   })
 
   // --- The teacher's assistant (server/assistant.ts) ------------------------------------------------

@@ -36,6 +36,27 @@ export interface DailyGoal {
   at: number
 }
 
+/**
+ * A step that comes back for review (/review) because the learner needed a hint or the answer:
+ * tomorrow at first, then further apart each time it is solved without help.
+ */
+export interface ReviewItem {
+  /** Reviews in a row solved without help. A hint or the answer puts it back to 0. */
+  streak: number
+  /** The day it is due, "YYYY-MM-DD". */
+  due: string
+  /** When it was added or last reviewed: the newer copy wins a merge. */
+  at: number
+}
+
+/** How a day's puzzle was solved. */
+export interface DailyResult {
+  help: 'none' | 'hint' | 'answer'
+  /** Runs that were not right yet. */
+  tries: number
+  at: number
+}
+
 export interface CourseProgress {
   version: 1
   /** By the lesson's name (its address is /lesson/<name>). */
@@ -51,6 +72,10 @@ export interface CourseProgress {
   goal?: DailyGoal
   /** Daily quests that were completed, day to their names (sorted). Their XP counts, so they are never taken back. */
   quests?: Record<string, string[]>
+  /** Steps to review: "<lesson>/<step>" to when each comes back. */
+  reviews?: Record<string, ReviewItem>
+  /** Daily puzzles that were solved, by their day. */
+  daily?: Record<string, DailyResult>
 }
 
 export const EMPTY_PROGRESS: CourseProgress = { version: 1, lessons: {}, resetAt: 0 }
@@ -71,7 +96,12 @@ export const PROGRESS_LIMITS = {
   /** The most XP one lesson can hold: far above what its steps and bonuses can earn. */
   xpPerLesson: 5000,
   questsPerDay: 12,
+  /** Steps on the review list. */
+  reviews: 3000,
 } as const
+
+/** Days until a step comes back, by how many reviews in a row went without help. After the last of them it is learned. */
+export const REVIEW_DAYS = [1, 3, 7, 16, 35] as const
 
 /** The daily goals somebody can choose, in steps a day. */
 export const DAILY_GOALS = [3, 5, 10, 20] as const
@@ -80,6 +110,8 @@ export const DEFAULT_GOAL = 5
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
+const REVIEW_KEY = /^[a-z0-9][a-z0-9-]{0,59}\/[a-z0-9][a-z0-9-]{0,39}$/
+const HELP = ['none', 'hint', 'answer'] as const
 const QUEST_ID = /^[a-z0-9][a-z0-9-]{0,23}$/
 
 // --- Merging --------------------------------------------------------------------------------------
@@ -145,9 +177,32 @@ function newestDays<T>(log: Record<string, T>, limit: number): Record<string, T>
   return Object.fromEntries(days.slice(-limit).map((day) => [day, log[day]]))
 }
 
-/** The extras of two copies, combined: the larger count of each day, every completed quest, the newest goal. */
-function mergeExtras(a: CourseProgress, b: CourseProgress): Pick<CourseProgress, 'activity' | 'goal' | 'quests'> {
-  const out: Pick<CourseProgress, 'activity' | 'goal' | 'quests'> = {}
+/** The newer review of a step. The rest only settles ties, so that every device picks the same one. */
+function newerReview(a: ReviewItem | undefined, b: ReviewItem | undefined): ReviewItem {
+  if (!a) return b!
+  if (!b) return a
+  if (a.at !== b.at) return a.at > b.at ? a : b
+  if (a.streak !== b.streak) return a.streak < b.streak ? a : b
+  return a.due <= b.due ? a : b
+}
+
+/** A puzzle solved on two devices: the first time counts. */
+function firstDaily(a: DailyResult | undefined, b: DailyResult | undefined): DailyResult {
+  if (!a) return b!
+  if (!b) return a
+  const rank = (r: DailyResult) => [r.at, HELP.indexOf(r.help), r.tries]
+  const [x, y] = [rank(a), rank(b)]
+  const at = x.findIndex((n, i) => n !== y[i])
+  return at < 0 || x[at] < y[at] ? a : b
+}
+
+type Extras = Pick<CourseProgress, 'activity' | 'goal' | 'quests' | 'reviews' | 'daily'>
+
+const keysOf = (a: object = {}, b: object = {}): string[] => [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()
+
+/** The extras of two copies, combined: the larger count of each day, every completed quest and puzzle, the newest goal and reviews. */
+function mergeExtras(a: CourseProgress, b: CourseProgress): Extras {
+  const out: Extras = {}
   if (a.activity || b.activity) {
     const activity: Record<string, number> = {}
     for (const day of [...new Set([...Object.keys(a.activity ?? {}), ...Object.keys(b.activity ?? {})])].sort()) {
@@ -166,6 +221,8 @@ function mergeExtras(a: CourseProgress, b: CourseProgress): Pick<CourseProgress,
   const gb = b.goal
   const goal = !ga ? gb : !gb ? ga : gb.at > ga.at || (gb.at === ga.at && gb.steps > ga.steps) ? gb : ga
   if (goal) out.goal = goal
+  if (a.reviews || b.reviews) out.reviews = Object.fromEntries(keysOf(a.reviews, b.reviews).map((key) => [key, newerReview(a.reviews?.[key], b.reviews?.[key])]))
+  if (a.daily || b.daily) out.daily = newestDays(Object.fromEntries(keysOf(a.daily, b.daily).map((day) => [day, firstDaily(a.daily?.[day], b.daily?.[day])])), PROGRESS_LIMITS.days)
   return out
 }
 
@@ -215,6 +272,8 @@ export function canonical(p: CourseProgress): string {
     ...(p.activity && { activity: sorted(p.activity) }),
     ...(p.goal && { goal: { steps: p.goal.steps, at: p.goal.at } }),
     ...(p.quests && { quests: sorted(p.quests) }),
+    ...(p.reviews && { reviews: Object.fromEntries(Object.entries(sorted(p.reviews)).map(([key, r]) => [key, { streak: r.streak, due: r.due, at: r.at }])) }),
+    ...(p.daily && { daily: Object.fromEntries(Object.entries(sorted(p.daily)).map(([day, r]) => [day, { help: r.help, tries: r.tries, at: r.at }])) }),
   })
 }
 
@@ -290,6 +349,22 @@ export function sanitizeProgress(input: unknown): CourseProgress | null {
   }
   if (isRecord(input.goal) && (DAILY_GOALS as readonly number[]).includes(input.goal.steps as number)) {
     out.goal = { steps: input.goal.steps as number, at: count(input.goal.at, 1e14) }
+  }
+  if (isRecord(input.reviews)) {
+    const reviews: Record<string, ReviewItem> = {}
+    for (const [key, raw] of entries(input.reviews, PROGRESS_LIMITS.reviews)) {
+      if (!REVIEW_KEY.test(key) || !isRecord(raw) || typeof raw.due !== 'string' || !DAY.test(raw.due)) continue
+      reviews[key] = { streak: count(raw.streak, REVIEW_DAYS.length), due: raw.due, at: count(raw.at, 1e14) }
+    }
+    if (Object.keys(reviews).length) out.reviews = reviews
+  }
+  if (isRecord(input.daily)) {
+    const daily: Record<string, DailyResult> = {}
+    for (const [day, raw] of entries(input.daily, PROGRESS_LIMITS.days * 2)) {
+      if (!DAY.test(day) || !isRecord(raw) || !HELP.includes(raw.help as DailyResult['help'])) continue
+      daily[day] = { help: raw.help as DailyResult['help'], tries: count(raw.tries, 1000), at: count(raw.at, 1e14) }
+    }
+    if (Object.keys(daily).length) out.daily = newestDays(daily, PROGRESS_LIMITS.days)
   }
   return out
 }

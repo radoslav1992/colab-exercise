@@ -1,0 +1,1302 @@
+{
+ "agents": [
+  {
+   "id": "message",
+   "title": "One message",
+   "level": "Beginner",
+   "lesson": "messages-and-roles",
+   "text": "Return the list of two messages for a chat model, each a dictionary with a `\"role\"` and a `\"content\"`: first the instructions with the role `system`, then the question with the role `user`.",
+   "def": "chat(system, question)",
+   "gives": "[{'role': 'system', 'content': 'Be brief.'}, {'role': 'user', 'content': 'Hi'}]",
+   "cases": [
+    "\"Be brief.\", \"Hi\"",
+    "\"Answer in French.\", \"What is 2 + 2?\""
+   ],
+   "outputs": [
+    [
+     {
+      "role": "system",
+      "content": "Be brief."
+     },
+     {
+      "role": "user",
+      "content": "Hi"
+     }
+    ],
+    [
+     {
+      "role": "system",
+      "content": "Answer in French."
+     },
+     {
+      "role": "user",
+      "content": "What is 2 + 2?"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "fill",
+   "title": "Fill in the template",
+   "level": "Beginner",
+   "lesson": "prompt-templates",
+   "text": "`template` has names in curly brackets, such as `{word}`. Return it with each name replaced by its value from the dictionary.",
+   "def": "fill(template, values)",
+   "gives": "'Translate hello to French.'",
+   "cases": [
+    "\"Translate {word} to {language}.\", {\"word\": \"hello\", \"language\": \"French\"}",
+    "\"No names here\", {}",
+    "\"{a}{a}\", {\"a\": \"x\"}"
+   ],
+   "outputs": [
+    "Translate hello to French.",
+    "No names here",
+    "xx"
+   ]
+  },
+  {
+   "id": "examples",
+   "title": "Show some examples",
+   "level": "Beginner",
+   "lesson": "few-shot-examples",
+   "text": "`examples` is a list of `(question, answer)` pairs. Write each as two lines, `Q: ` and the question, then `A: ` and the answer. End with the new question and a line that says just `A:`. Return it as one text, with the lines joined by `\\n`.",
+   "def": "few_shot(examples, question)",
+   "gives": "'Q: 1+1\\nA: 2\\nQ: 2+3\\nA:'",
+   "cases": [
+    "[(\"1+1\", \"2\")], \"2+3\"",
+    "[], \"Why?\"",
+    "[(\"a\", \"b\"), (\"c\", \"d\")], \"e\""
+   ],
+   "outputs": [
+    "Q: 1+1\nA: 2\nQ: 2+3\nA:",
+    "Q: Why?\nA:",
+    "Q: a\nA: b\nQ: c\nA: d\nQ: e\nA:"
+   ]
+  },
+  {
+   "id": "last-user",
+   "title": "The last question",
+   "level": "Beginner",
+   "lesson": "conversation-memory",
+   "text": "Each message is a dictionary with a `\"role\"` and a `\"content\"`. Return the content of the last message whose role is `user`, or `None` if there is none.",
+   "def": "last_question(messages)",
+   "gives": "'And Rome?'",
+   "cases": [
+    "[{\"role\": \"user\", \"content\": \"Where is Oslo?\"}, {\"role\": \"assistant\", \"content\": \"Norway\"}, {\"role\": \"user\", \"content\": \"And Rome?\"}, {\"role\": \"assistant\", \"content\": \"Italy\"}]",
+    "[{\"role\": \"system\", \"content\": \"Be kind\"}]",
+    "[]"
+   ],
+   "outputs": [
+    "And Rome?",
+    null,
+    null
+   ]
+  },
+  {
+   "id": "allowed",
+   "title": "Only these tools",
+   "level": "Beginner",
+   "lesson": "guardrails",
+   "text": "`calls` is a list of tool names an agent asked for. Return those that are in `permitted`, in the same order.",
+   "def": "allowed(calls, permitted)",
+   "gives": "['search']",
+   "cases": [
+    "[\"search\", \"delete_all\"], [\"search\", \"add\"]",
+    "[\"add\", \"add\"], [\"add\"]",
+    "[\"x\"], []"
+   ],
+   "outputs": [
+    [
+     "search"
+    ],
+    [
+     "add",
+     "add"
+    ],
+    []
+   ]
+  },
+  {
+   "id": "cost",
+   "title": "What did it cost?",
+   "level": "Beginner",
+   "lesson": "budgets",
+   "text": "Each call is a pair `(tokens_in, tokens_out)`. The prices are for one million tokens. Return the total cost.",
+   "def": "cost(calls, price_in, price_out)",
+   "gives": "0.02",
+   "cases": [
+    "[(1000, 500), (3000, 300)], 3, 10",
+    "[(1_000_000, 0)], 2, 8",
+    "[], 1, 1"
+   ],
+   "outputs": [
+    0.02,
+    2.0,
+    0.0
+   ]
+  },
+  {
+   "id": "overlap",
+   "title": "Words in common",
+   "level": "Beginner",
+   "lesson": "bag-of-words",
+   "text": "Return how many different words two texts have in common. Capitals do not matter.",
+   "def": "overlap(a, b)",
+   "gives": "2",
+   "cases": [
+    "\"The cat sat\", \"the cat ran\"",
+    "\"red red red\", \"red\"",
+    "\"\", \"a\""
+   ],
+   "outputs": [
+    2,
+    1,
+    0
+   ]
+  },
+  {
+   "id": "find-json",
+   "title": "The JSON in the reply",
+   "level": "Intermediate",
+   "lesson": "structured-output",
+   "text": "A model was asked for JSON but may write words around it. Return the object between the first `{` and the last `}` as a dictionary, or `None` if there is none or it is not valid JSON.",
+   "def": "read_json(reply)",
+   "gives": "{'city': 'Oslo'}",
+   "cases": [
+    "'Sure! {\"city\": \"Oslo\"} Anything else?'",
+    "'{\"a\": {\"b\": 1}}'",
+    "'no json here'",
+    "'{broken}'"
+   ],
+   "outputs": [
+    {
+     "city": "Oslo"
+    },
+    {
+     "a": {
+      "b": 1
+     }
+    },
+    null,
+    null
+   ]
+  },
+  {
+   "id": "overlapping-chunks",
+   "title": "Chunks that overlap",
+   "level": "Intermediate",
+   "lesson": "chunking",
+   "text": "Cut the list of words into chunks of `size` words. Each chunk starts with the last `overlap` words of the one before. Stop as soon as a chunk reaches the end of the list. `overlap` is smaller than `size`, and the list is never empty.",
+   "def": "chunks(words, size, overlap)",
+   "gives": "[['a', 'b', 'c'], ['c', 'd', 'e']]",
+   "cases": [
+    "[\"a\", \"b\", \"c\", \"d\", \"e\"], 3, 1",
+    "[\"a\", \"b\"], 5, 2",
+    "[\"a\", \"b\", \"c\", \"d\"], 2, 0"
+   ],
+   "outputs": [
+    [
+     [
+      "a",
+      "b",
+      "c"
+     ],
+     [
+      "c",
+      "d",
+      "e"
+     ]
+    ],
+    [
+     [
+      "a",
+      "b"
+     ]
+    ],
+    [
+     [
+      "a",
+      "b"
+     ],
+     [
+      "c",
+      "d"
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "recall-at-k",
+   "title": "Did the search find it?",
+   "level": "Intermediate",
+   "lesson": "retrieval-quality",
+   "text": "`results` is the ranked list a search returned, and `relevant` the documents it should have found. Return the share of `relevant` that is among the first `k` results. If `relevant` is empty, return 0.",
+   "def": "recall_at(results, relevant, k)",
+   "gives": "0.5",
+   "cases": [
+    "[\"d1\", \"d7\", \"d3\"], [\"d1\", \"d3\"], 2",
+    "[\"d1\", \"d7\", \"d3\"], [\"d1\", \"d3\"], 3",
+    "[\"d1\"], [], 1"
+   ],
+   "outputs": [
+    0.5,
+    1.0,
+    0
+   ]
+  },
+  {
+   "id": "parse-action",
+   "title": "Read the action",
+   "level": "Intermediate",
+   "lesson": "react",
+   "text": "An agent writes a line such as `Action: search[weather in Oslo]`, among other lines. Return the pair `(tool, input)` of the first such line, or `None` if there is none.",
+   "def": "action(text)",
+   "gives": "('search', 'weather in Oslo')",
+   "cases": [
+    "\"Thought: I need the weather.\\nAction: search[weather in Oslo]\"",
+    "\"Action: add[2, 3]\\nObservation: 5\"",
+    "\"Final answer: 5\""
+   ],
+   "outputs": [
+    [
+     "search",
+     "weather in Oslo"
+    ],
+    [
+     "add",
+     "2, 3"
+    ],
+    null
+   ]
+  },
+  {
+   "id": "check-args",
+   "title": "Are the arguments right?",
+   "level": "Intermediate",
+   "lesson": "tool-schemas",
+   "text": "`schema` is a dictionary from an argument's name to `True` if it is required and `False` if not. Return a list of problems: `missing: NAME` for each required argument that is not in `args`, in the order of the schema, then `unknown: NAME` for each argument that is not in the schema, in the order of `args`.",
+   "def": "problems(args, schema)",
+   "gives": "['missing: city', 'unknown: town']",
+   "cases": [
+    "{\"town\": \"Oslo\"}, {\"city\": True, \"days\": False}",
+    "{\"city\": \"Oslo\"}, {\"city\": True, \"days\": False}",
+    "{}, {}"
+   ],
+   "outputs": [
+    [
+     "missing: city",
+     "unknown: town"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "id": "mask-data",
+   "title": "Hide the addresses",
+   "level": "Intermediate",
+   "lesson": "guardrails",
+   "text": "Before a text goes to a model, replace each word that contains an `@` by `[email]`. Words are separated by single spaces.",
+   "def": "hide(text)",
+   "gives": "'Write to [email] today'",
+   "cases": [
+    "\"Write to ana@example.org today\"",
+    "\"a@b.c and d@e.f\"",
+    "\"nothing to hide\""
+   ],
+   "outputs": [
+    "Write to [email] today",
+    "[email] and [email]",
+    "nothing to hide"
+   ]
+  },
+  {
+   "id": "retry",
+   "title": "Try again",
+   "level": "Intermediate",
+   "lesson": "when-tools-fail",
+   "text": "`tool` is a function without arguments that may raise an error. Call it until it works, at most `attempts` times, and return its result. If it never works, return `\"failed\"`.",
+   "def": "retry(tool, attempts)",
+   "gives": "'done'",
+   "cases": [
+    "lambda: \"done\", 3",
+    "lambda: 1 / 0, 2",
+    "(lambda left: lambda: left.pop() and left[5] if left else \"third time\")([1, 1]), 3",
+    "(lambda left: lambda: left.pop() and left[5] if left else \"third time\")([1, 1]), 2"
+   ],
+   "outputs": [
+    "done",
+    "failed",
+    "third time",
+    "failed"
+   ]
+  },
+  {
+   "id": "loop",
+   "title": "The agent loop",
+   "level": "Advanced",
+   "lesson": "agent-loop",
+   "text": "`model` takes the list of messages so far and returns a dictionary: either `{\"tool\": NAME, \"input\": TEXT}` or `{\"answer\": TEXT}`. The messages start as a list with the question. For a tool, call `tools[NAME]` with the input and add its result to the messages. Repeat until there is an answer, and return it.",
+   "def": "agent(model, tools, question)",
+   "gives": "'5'",
+   "cases": [
+    "lambda m: {\"answer\": m[-1]} if len(m) > 1 else {\"tool\": \"len\", \"input\": \"hello\"}, {\"len\": lambda t: str(len(t))}, \"How long is hello?\"",
+    "lambda m: {\"answer\": \"hi\"}, {}, \"hello\"",
+    "lambda m: {\"answer\": \" \".join(m)} if len(m) > 2 else {\"tool\": \"up\", \"input\": m[-1]}, {\"up\": str.upper}, \"go\""
+   ],
+   "outputs": [
+    "5",
+    "hi",
+    "go GO GO"
+   ]
+  },
+  {
+   "id": "budget-stop",
+   "title": "Stop before it gets expensive",
+   "level": "Advanced",
+   "lesson": "stopping-and-limits",
+   "text": "An agent's steps cost the amounts in `costs`, in order. It may only take a step if the total, that step included, stays at or below `limit`, and it stops at the first step that would go over. Return how many steps it takes.",
+   "def": "steps_within(costs, limit)",
+   "gives": "2",
+   "cases": [
+    "[3, 4, 5, 1], 8",
+    "[1, 1], 2",
+    "[9], 1",
+    "[], 0"
+   ],
+   "outputs": [
+    2,
+    2,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "route-card",
+   "title": "Who can do it?",
+   "level": "Advanced",
+   "lesson": "dynamic-routing",
+   "text": "`cards` is a list of dictionaries, one per agent, with a `\"name\"` and a list of `\"skills\"` (single words in small letters). Return the name of the agent with the most skills that appear as words in `task`. Capitals in the task do not matter. If there is a tie, return the first, and if no skill fits, return `None`.",
+   "def": "route(task, cards)",
+   "gives": "'translator'",
+   "cases": [
+    "\"Translate this letter to French\", [{\"name\": \"writer\", \"skills\": [\"letter\"]}, {\"name\": \"translator\", \"skills\": [\"translate\", \"french\"]}]",
+    "\"Book a flight\", [{\"name\": \"a\", \"skills\": [\"cook\"]}]",
+    "\"sum and plot\", [{\"name\": \"x\", \"skills\": [\"sum\"]}, {\"name\": \"y\", \"skills\": [\"plot\"]}]"
+   ],
+   "outputs": [
+    "translator",
+    null,
+    "x"
+   ]
+  },
+  {
+   "id": "tfidf",
+   "title": "Rare words count more",
+   "level": "Advanced",
+   "lesson": "tf-idf",
+   "text": "Return the TF-IDF weight of `word` in `text`: how often it appears in `text`, times the natural logarithm of the number of `texts` divided by how many of them contain the word. If no text contains it, return 0. Split at spaces.",
+   "def": "weight(word, text, texts)",
+   "gives": "1.3862943611198906",
+   "cases": [
+    "\"cat\", \"cat and cat\", [\"cat and cat\", \"a dog\"]",
+    "\"the\", \"the cat\", [\"the cat\", \"the dog\"]",
+    "\"zebra\", \"the cat\", [\"the cat\"]"
+   ],
+   "outputs": [
+    1.3862943611198906,
+    0.0,
+    0
+   ]
+  }
+ ],
+ "ai": [
+  {
+   "id": "shape-params",
+   "title": "Weights in a layer",
+   "level": "Beginner",
+   "lesson": "counting-parameters",
+   "text": "A layer connects every input to every output with one weight, and every output has one bias. Return how many numbers the layer learns.",
+   "def": "parameters(inputs, outputs)",
+   "gives": "8",
+   "cases": [
+    "3, 2",
+    "784, 128",
+    "1, 1"
+   ],
+   "outputs": [
+    8,
+    100480,
+    2
+   ]
+  },
+  {
+   "id": "column-means",
+   "title": "The average of each column",
+   "level": "Beginner",
+   "lesson": "array-maths",
+   "text": "`table` is a list of rows, one per example. Return the average of each column. You can use NumPy or plain Python.",
+   "def": "column_means(table)",
+   "gives": "[2.0, 5.0]",
+   "cases": [
+    "[[1, 4], [3, 6]]",
+    "[[2, 2, 2]]",
+    "[[0], [1], [5]]"
+   ],
+   "outputs": [
+    [
+     2.0,
+     5.0
+    ],
+    [
+     2.0,
+     2.0,
+     2.0
+    ],
+    [
+     2.0
+    ]
+   ]
+  },
+  {
+   "id": "baseline",
+   "title": "The simplest model",
+   "level": "Beginner",
+   "lesson": "accuracy-and-baselines",
+   "text": "A model that always answers with the most common label is a baseline. Return its accuracy on these labels. The list is never empty.",
+   "def": "baseline(labels)",
+   "gives": "0.75",
+   "cases": [
+    "[\"spam\", \"ok\", \"ok\", \"ok\"]",
+    "[1]",
+    "[0, 1, 0, 1]"
+   ],
+   "outputs": [
+    0.75,
+    1.0,
+    0.5
+   ]
+  },
+  {
+   "id": "split-data",
+   "title": "Train and test",
+   "level": "Beginner",
+   "lesson": "train-and-test",
+   "text": "Return the pair `(train, test)`. The first `share` of the rows (a number from 0 to 1) is for training and the rest for testing. Round the number of training rows down.",
+   "def": "split(rows, share)",
+   "gives": "([1, 2, 3, 4], [5])",
+   "cases": [
+    "[1, 2, 3, 4, 5], 0.8",
+    "[1, 2, 3], 0.5",
+    "[1, 2], 0"
+   ],
+   "outputs": [
+    [
+     [
+      1,
+      2,
+      3,
+      4
+     ],
+     [
+      5
+     ]
+    ],
+    [
+     [
+      1
+     ],
+     [
+      2,
+      3
+     ]
+    ],
+    [
+     [],
+     [
+      1,
+      2
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "vocabulary",
+   "title": "Number the words",
+   "level": "Beginner",
+   "lesson": "tokens",
+   "text": "Give each different word of `text` a number, starting at 0, in the order in which the words first appear. Return the dictionary from word to number.",
+   "def": "vocabulary(text)",
+   "gives": "{'the': 0, 'cat': 1, 'and': 2, 'dog': 3}",
+   "cases": [
+    "\"the cat and the dog\"",
+    "\"a a a\"",
+    "\"\""
+   ],
+   "outputs": [
+    {
+     "the": 0,
+     "cat": 1,
+     "and": 2,
+     "dog": 3
+    },
+    {
+     "a": 0
+    },
+    {}
+   ]
+  },
+  {
+   "id": "relu",
+   "title": "Switch off the negatives",
+   "level": "Beginner",
+   "lesson": "one-neuron",
+   "text": "ReLU replaces every negative number by 0 and leaves the others as they are. Return the result for a list.",
+   "def": "relu(values)",
+   "gives": "[0, 0, 3]",
+   "cases": [
+    "[-2, 0, 3]",
+    "[1.5, -0.5]",
+    "[]"
+   ],
+   "outputs": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     1.5,
+     0
+    ],
+    []
+   ]
+  },
+  {
+   "id": "argmax-label",
+   "title": "From scores to a label",
+   "level": "Beginner",
+   "lesson": "classifying-points",
+   "text": "`scores` has one score per class, and `names` the names of the classes in the same order. Return the name with the highest score.",
+   "def": "label(scores, names)",
+   "gives": "'dog'",
+   "cases": [
+    "[0.1, 0.7, 0.2], [\"cat\", \"dog\", \"bird\"]",
+    "[-3, -1], [\"a\", \"b\"]",
+    "[2], [\"only\"]"
+   ],
+   "outputs": [
+    "dog",
+    "b",
+    "only"
+   ]
+  },
+  {
+   "id": "neuron",
+   "title": "One neuron",
+   "level": "Intermediate",
+   "lesson": "one-neuron",
+   "text": "A neuron multiplies each input by its weight, adds everything up, adds the bias `b`, and puts the result `z` through the sigmoid, `1 / (1 + e**-z)`. Return its output.",
+   "def": "neuron(x, w, b)",
+   "gives": "0.5",
+   "cases": [
+    "[1, 2], [2, -1], 0",
+    "[1], [1], 1",
+    "[0.5, 0.5], [-2, -4], 0.5"
+   ],
+   "outputs": [
+    0.5,
+    0.8807970779778823,
+    0.07585818002124355
+   ]
+  },
+  {
+   "id": "temperature",
+   "title": "Sharper or flatter",
+   "level": "Intermediate",
+   "lesson": "temperature",
+   "text": "Divide the scores by the temperature, then apply softmax: `e` to the power of each, divided by the sum of those. Return the probabilities.",
+   "def": "probabilities(scores, temperature)",
+   "gives": "[0.5, 0.5]",
+   "cases": [
+    "[1, 1], 0.7",
+    "[1, 2, 3], 0.5",
+    "[1, 2, 3], 2"
+   ],
+   "outputs": [
+    [
+     0.5,
+     0.5
+    ],
+    [
+     0.015876239976466765,
+     0.11731042782619835,
+     0.8668133321973348
+    ],
+    [
+     0.1863237232258476,
+     0.30719588571849843,
+     0.506480391055654
+    ]
+   ]
+  },
+  {
+   "id": "precision-recall",
+   "title": "Precision and recall",
+   "level": "Intermediate",
+   "lesson": "precision-and-recall",
+   "text": "Both lists hold `True` and `False`. Return the pair `(precision, recall)`. If a division would be by 0, use 0 for that number.",
+   "def": "scores(predicted, actual)",
+   "gives": "(0.5, 1.0)",
+   "cases": [
+    "[True, True, False], [True, False, False]",
+    "[True, False, True, False], [True, True, True, True]",
+    "[False, False], [True, False]"
+   ],
+   "outputs": [
+    [
+     0.5,
+     1.0
+    ],
+    [
+     1.0,
+     0.5
+    ],
+    [
+     0,
+     0.0
+    ]
+   ]
+  },
+  {
+   "id": "next-word",
+   "title": "The most likely next word",
+   "level": "Intermediate",
+   "lesson": "counting-next-words",
+   "text": "Return the word that most often comes right after `word` in `text`. If there is a tie, return the one that followed it first. If nothing ever follows it, return `None`.",
+   "def": "next_word(text, word)",
+   "gives": "'cat'",
+   "cases": [
+    "\"the cat saw the dog and the cat ran\", \"the\"",
+    "\"a b a c\", \"a\"",
+    "\"one two\", \"two\""
+   ],
+   "outputs": [
+    "cat",
+    "b",
+    null
+   ]
+  },
+  {
+   "id": "nearest",
+   "title": "Copy the nearest neighbour",
+   "level": "Intermediate",
+   "lesson": "nearest-neighbours",
+   "text": "`examples` is a list of `(point, label)` pairs, and every point has two coordinates. Return the label of the example closest to `point`. No two are equally close.",
+   "def": "classify(point, examples)",
+   "gives": "'red'",
+   "cases": [
+    "(0, 0), [((1, 1), \"red\"), ((5, 5), \"blue\")]",
+    "(4, 4), [((1, 1), \"red\"), ((5, 5), \"blue\")]",
+    "(0, 9), [((0, 0), \"a\"), ((9, 9), \"b\"), ((0, 7), \"c\")]"
+   ],
+   "outputs": [
+    "red",
+    "blue",
+    "c"
+   ]
+  },
+  {
+   "id": "batches",
+   "title": "Cut into batches",
+   "level": "Intermediate",
+   "lesson": "mini-batches",
+   "text": "Cut the values into batches of `size`; the last one may be smaller. Return the average of each batch.",
+   "def": "batch_means(values, size)",
+   "gives": "[1.5, 3.5, 5.0]",
+   "cases": [
+    "[1, 2, 3, 4, 5], 2",
+    "[4, 6], 2",
+    "[], 3"
+   ],
+   "outputs": [
+    [
+     1.5,
+     3.5,
+     5.0
+    ],
+    [
+     5.0
+    ],
+    []
+   ]
+  },
+  {
+   "id": "noise",
+   "title": "Mix in the noise",
+   "level": "Intermediate",
+   "lesson": "adding-noise",
+   "text": "Diffusion mixes a picture with noise: `sqrt(keep) * image + sqrt(1 - keep) * noise`, value by value. Return the mixture. You can use NumPy or plain Python.",
+   "def": "noisy(image, noise, keep)",
+   "gives": "[0.6, 0.8]",
+   "cases": [
+    "[1, 0], [0, 1], 0.36",
+    "[2, 4], [1, 1], 1",
+    "[1, 1], [0.5, -0.5], 0.5"
+   ],
+   "outputs": [
+    [
+     0.6,
+     0.8
+    ],
+    [
+     2.0,
+     4.0
+    ],
+    [
+     1.0606601717798214,
+     0.3535533905932738
+    ]
+   ]
+  },
+  {
+   "id": "fit",
+   "title": "Fit a line by small steps",
+   "level": "Advanced",
+   "lesson": "two-parameters",
+   "text": "A model predicts `w * x + b`. Start with `w = 0` and `b = 0`. In every step, work out the error `prediction - y` of each example, then move both numbers against the slope of the mean squared error: `w` by `rate` times the average of `2 * error * x`, and `b` by `rate` times the average of `2 * error`. Return `(w, b)`.",
+   "def": "fit(xs, ys, rate, steps)",
+   "gives": "(1.3, 0.8)",
+   "cases": [
+    "[1, 2], [3, 5], 0.1, 1",
+    "[1, 2], [4, 6], 0.1, 0",
+    "[0, 1, 2], [1, 3, 5], 0.1, 25"
+   ],
+   "outputs": [
+    [
+     1.3,
+     0.8
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1.9502162453021477,
+     1.0690709316567617
+    ]
+   ]
+  },
+  {
+   "id": "attention",
+   "title": "Attention weights",
+   "level": "Advanced",
+   "lesson": "attention-weights",
+   "text": "Score each key with its dot product with the query. Turn the scores into weights with softmax. Return the weighted sum of `values`, which are plain numbers.",
+   "def": "attend(query, keys, values)",
+   "gives": "3.0",
+   "cases": [
+    "[1, 0], [[0, 1], [0, 2]], [2, 4]",
+    "[1, 1], [[1, 0], [2, 1]], [10, 20]",
+    "[2], [[1], [0], [-1]], [1, 2, 3]"
+   ],
+   "outputs": [
+    3.0,
+    18.807970779778827,
+    1.1490629077791321
+   ]
+  },
+  {
+   "id": "causal",
+   "title": "No looking ahead",
+   "level": "Advanced",
+   "lesson": "causal-mask",
+   "text": "`scores` is a square list of rows of attention scores. Word `i` may only look at words `0` to `i`. Return the weights: softmax over the allowed scores of each row, and 0 for the others.",
+   "def": "mask(scores)",
+   "gives": "[[1.0, 0.0], [0.5, 0.5]]",
+   "cases": [
+    "[[3, 9], [1, 1]]",
+    "[[0]]",
+    "[[1, 2, 3], [1, 2, 3], [1, 2, 3]]"
+   ],
+   "outputs": [
+    [
+     [
+      1.0,
+      0.0
+     ],
+     [
+      0.5,
+      0.5
+     ]
+    ],
+    [
+     [
+      1.0
+     ]
+    ],
+    [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.2689414213699951,
+      0.7310585786300049,
+      0.0
+     ],
+     [
+      0.09003057317038045,
+      0.24472847105479764,
+      0.6652409557748219
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "perplexity",
+   "title": "How surprised is the model?",
+   "level": "Advanced",
+   "lesson": "perplexity",
+   "text": "The list holds the probability the model gave to each word that really came next. Perplexity is `e` to the power of the average of `-log(p)`, with the natural logarithm. Return it.",
+   "def": "perplexity(probabilities)",
+   "gives": "4.0",
+   "cases": [
+    "[0.25, 0.25]",
+    "[1, 1, 1]",
+    "[0.5, 0.1, 0.9]"
+   ],
+   "outputs": [
+    4.0,
+    1.0,
+    2.8114422176724974
+   ]
+  }
+ ],
+ "python": [
+  {
+   "id": "vat",
+   "title": "Add the tax",
+   "level": "Beginner",
+   "lesson": "functions",
+   "text": "`rate` is a percentage, such as 20. Return the price with that tax added, rounded to 2 decimals.",
+   "def": "with_tax(price, rate)",
+   "gives": "12.0",
+   "cases": [
+    "10, 20",
+    "99.99, 9",
+    "5, 0"
+   ],
+   "outputs": [
+    12.0,
+    108.99,
+    5.0
+   ]
+  },
+  {
+   "id": "last-name",
+   "title": "The last name",
+   "level": "Beginner",
+   "lesson": "text-and-strings",
+   "text": "Return the last word of `name` in capitals.",
+   "def": "last_name(name)",
+   "gives": "'LOVELACE'",
+   "cases": [
+    "\"Ada Lovelace\"",
+    "\"John von Neumann\"",
+    "\"plato\""
+   ],
+   "outputs": [
+    "LOVELACE",
+    "NEUMANN",
+    "PLATO"
+   ]
+  },
+  {
+   "id": "leap",
+   "title": "Leap years",
+   "level": "Beginner",
+   "lesson": "true-or-false",
+   "text": "A year is a leap year if it divides by 4. Years that divide by 100 are not, unless they also divide by 400. Return `True` or `False`.",
+   "def": "is_leap(year)",
+   "gives": "True",
+   "cases": [
+    "2024",
+    "1900",
+    "2000",
+    "2023"
+   ],
+   "outputs": [
+    true,
+    false,
+    true,
+    false
+   ]
+  },
+  {
+   "id": "swap-ends",
+   "title": "Swap the ends",
+   "level": "Beginner",
+   "lesson": "lists",
+   "text": "Return a new list in which the first and the last item have changed places. The list you were given must stay as it was. An empty list gives an empty list.",
+   "def": "swap_ends(items)",
+   "gives": "[4, 2, 3, 1]",
+   "cases": [
+    "[1, 2, 3, 4]",
+    "[\"a\", \"b\"]",
+    "[7]",
+    "[]"
+   ],
+   "outputs": [
+    [
+     4,
+     2,
+     3,
+     1
+    ],
+    [
+     "b",
+     "a"
+    ],
+    [
+     7
+    ],
+    []
+   ]
+  },
+  {
+   "id": "countdown",
+   "title": "Count down",
+   "level": "Beginner",
+   "lesson": "loops",
+   "text": "Return a list that counts down from `n` to 1 and ends with the text `go`.",
+   "def": "countdown(n)",
+   "gives": "[3, 2, 1, 'go']",
+   "cases": [
+    "3",
+    "1",
+    "0"
+   ],
+   "outputs": [
+    [
+     3,
+     2,
+     1,
+     "go"
+    ],
+    [
+     1,
+     "go"
+    ],
+    [
+     "go"
+    ]
+   ]
+  },
+  {
+   "id": "above-average",
+   "title": "Above the average",
+   "level": "Beginner",
+   "lesson": "loops",
+   "text": "Return how many values are larger than the average of all of them. The list is never empty.",
+   "def": "above(values)",
+   "gives": "1",
+   "cases": [
+    "[1, 2, 9]",
+    "[5, 5, 5]",
+    "[0, 10, 20, 30]"
+   ],
+   "outputs": [
+    1,
+    0,
+    2
+   ]
+  },
+  {
+   "id": "price-of-basket",
+   "title": "The price of a basket",
+   "level": "Beginner",
+   "lesson": "dictionaries",
+   "text": "`basket` is a list of items and `prices` a dictionary from an item to its price. Return the total. An item without a price costs nothing.",
+   "def": "cost(basket, prices)",
+   "gives": "7.0",
+   "cases": [
+    "[\"tea\", \"tea\", \"cake\"], {\"tea\": 2.0, \"cake\": 3.0}",
+    "[\"soup\"], {\"tea\": 2.0}",
+    "[], {}"
+   ],
+   "outputs": [
+    7.0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "common",
+   "title": "What they share",
+   "level": "Intermediate",
+   "lesson": "tuples-and-sets",
+   "text": "Return the items that are in both lists, each once, in alphabetical order.",
+   "def": "common(a, b)",
+   "gives": "['bread', 'milk']",
+   "cases": [
+    "[\"milk\", \"bread\", \"milk\", \"eggs\"], [\"bread\", \"milk\"]",
+    "[\"a\"], [\"b\"]",
+    "[], [\"x\"]"
+   ],
+   "outputs": [
+    [
+     "bread",
+     "milk"
+    ],
+    [],
+    []
+   ]
+  },
+  {
+   "id": "squares",
+   "title": "Squares by name",
+   "level": "Intermediate",
+   "lesson": "comprehensions",
+   "text": "Return a dictionary from every whole number from 1 to `n` to its square.",
+   "def": "squares(n)",
+   "gives": "{1: 1, 2: 4, 3: 9}",
+   "cases": [
+    "3",
+    "1",
+    "0"
+   ],
+   "outputs": [
+    {
+     "#1": 1,
+     "#2": 4,
+     "#3": 9
+    },
+    {
+     "#1": 1
+    },
+    {}
+   ]
+  },
+  {
+   "id": "title-slug",
+   "title": "From title to address",
+   "level": "Intermediate",
+   "lesson": "strings-in-depth",
+   "text": "Turn a title into the end of a web address: small letters, words joined by single hyphens, and no characters other than letters, digits and hyphens.",
+   "def": "slug(title)",
+   "gives": "'what-is-an-agent'",
+   "cases": [
+    "\"What is an agent?\"",
+    "\"  Loops,  part 2 \"",
+    "\"Hello\""
+   ],
+   "outputs": [
+    "what-is-an-agent",
+    "loops-part-2",
+    "hello"
+   ]
+  },
+  {
+   "id": "invert-index",
+   "title": "Who takes what?",
+   "level": "Intermediate",
+   "lesson": "dictionaries",
+   "text": "`choices` is a dictionary from a student to a list of courses. Return a dictionary from each course to the list of its students, in the order in which they come up.",
+   "def": "by_course(choices)",
+   "gives": "{'art': ['Ana', 'Ben'], 'maths': ['Ana']}",
+   "cases": [
+    "{\"Ana\": [\"art\", \"maths\"], \"Ben\": [\"art\"]}",
+    "{\"Ana\": []}",
+    "{}"
+   ],
+   "outputs": [
+    {
+     "art": [
+      "Ana",
+      "Ben"
+     ],
+     "maths": [
+      "Ana"
+     ]
+    },
+    {},
+    {}
+   ]
+  },
+  {
+   "id": "safe-divide",
+   "title": "Divide without a crash",
+   "level": "Intermediate",
+   "lesson": "errors-and-debugging",
+   "text": "`pairs` is a list of `(a, b)`. Return the list of `a / b`, with `None` wherever `b` is 0.",
+   "def": "ratios(pairs)",
+   "gives": "[2.0, None]",
+   "cases": [
+    "[(4, 2), (1, 0)]",
+    "[(0, 5)]",
+    "[]"
+   ],
+   "outputs": [
+    [
+     2.0,
+     null
+    ],
+    [
+     0.0
+    ],
+    []
+   ]
+  },
+  {
+   "id": "second-largest",
+   "title": "The runner-up",
+   "level": "Intermediate",
+   "lesson": "lists",
+   "text": "Return the second largest different value, or `None` if there is none.",
+   "def": "second(values)",
+   "gives": "8",
+   "cases": [
+    "[3, 9, 9, 8]",
+    "[5, 5]",
+    "[1, 2]",
+    "[]"
+   ],
+   "outputs": [
+    8,
+    null,
+    1,
+    null
+   ]
+  },
+  {
+   "id": "run-lengths",
+   "title": "How many in a row?",
+   "level": "Intermediate",
+   "lesson": "loops",
+   "text": "Return the length of the longest run of equal neighbours. For an empty list return 0.",
+   "def": "longest_run(items)",
+   "gives": "3",
+   "cases": [
+    "[1, 2, 2, 2, 3, 3]",
+    "[\"a\", \"b\"]",
+    "[7, 7, 1, 7, 7, 7, 7]",
+    "[]"
+   ],
+   "outputs": [
+    3,
+    1,
+    4,
+    0
+   ]
+  },
+  {
+   "id": "account",
+   "title": "A bank account",
+   "level": "Advanced",
+   "lesson": "classes",
+   "text": "Write a class `Account` whose balance starts at 0, with the methods `deposit(amount)` and `withdraw(amount)`. A withdrawal of more than the balance changes nothing. `balance(actions)` makes an account, carries out the actions, which are pairs such as `(\"deposit\", 100)`, and returns the final balance.",
+   "def": "balance(actions)",
+   "gives": "70",
+   "cases": [
+    "[(\"deposit\", 100), (\"withdraw\", 30)]",
+    "[(\"deposit\", 10), (\"withdraw\", 50), (\"deposit\", 5)]",
+    "[]"
+   ],
+   "outputs": [
+    70,
+    15,
+    0
+   ]
+  },
+  {
+   "id": "merge-sorted",
+   "title": "Merge two sorted lists",
+   "level": "Advanced",
+   "lesson": "lists",
+   "text": "Both lists are sorted. Return one sorted list with all their items, repeats included.",
+   "def": "merge(a, b)",
+   "gives": "[1, 2, 3, 4, 9]",
+   "cases": [
+    "[1, 4, 9], [2, 3]",
+    "[], [1]",
+    "[2, 2], [2]",
+    "[], []"
+   ],
+   "outputs": [
+    [
+     1,
+     2,
+     3,
+     4,
+     9
+    ],
+    [
+     1
+    ],
+    [
+     2,
+     2,
+     2
+    ],
+    []
+   ]
+  },
+  {
+   "id": "nested-total",
+   "title": "Lists within lists",
+   "level": "Advanced",
+   "lesson": "functions",
+   "text": "`items` holds numbers and lists, and those lists can again hold numbers and lists, as deep as you like. Return the sum of all numbers.",
+   "def": "deep_sum(items)",
+   "gives": "15",
+   "cases": [
+    "[1, [2, 3], [4, [5]]]",
+    "[]",
+    "[[[[7]]], 1]"
+   ],
+   "outputs": [
+    15,
+    0,
+    8
+   ]
+  },
+  {
+   "id": "anagrams",
+   "title": "Words with the same letters",
+   "level": "Advanced",
+   "lesson": "tuples-and-sets",
+   "text": "Group the words that have exactly the same letters. The groups, and the words in each, stay in the order in which they first appear.",
+   "def": "groups(words)",
+   "gives": "[['tea', 'eat'], ['dog']]",
+   "cases": [
+    "[\"tea\", \"dog\", \"eat\"]",
+    "[\"ab\", \"ba\", \"abb\", \"bab\"]",
+    "[]"
+   ],
+   "outputs": [
+    [
+     [
+      "tea",
+      "eat"
+     ],
+     [
+      "dog"
+     ]
+    ],
+    [
+     [
+      "ab",
+      "ba"
+     ],
+     [
+      "abb",
+      "bab"
+     ]
+    ],
+    []
+   ]
+  }
+ ]
+}
