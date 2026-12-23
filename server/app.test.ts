@@ -438,18 +438,18 @@ describe('accounts', () => {
 })
 
 describe('rate limits', () => {
-  it('limits sign-ups per address', async () => {
+  it('limits sign-ups per address, with room for a class on one network', async () => {
     const w = world()
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 100; i++) {
       expect((await w.browser().call('POST', '/auth/register', { email: `u${i}@lab.test`, password: 'longenough', name: `U${i}`, role: 'student' })).status).toBe(201)
     }
-    expect((await w.browser().call('POST', '/auth/register', { email: 'u10@lab.test', password: 'longenough', name: 'U10', role: 'student' })).status).toBe(429)
+    expect((await w.browser().call('POST', '/auth/register', { email: 'u100@lab.test', password: 'longenough', name: 'U100', role: 'student' })).status).toBe(429)
     w.net.ip = '203.0.113.8'
-    expect((await w.browser().call('POST', '/auth/register', { email: 'u10@lab.test', password: 'longenough', name: 'U10', role: 'student' })).status).toBe(201)
+    expect((await w.browser().call('POST', '/auth/register', { email: 'u100@lab.test', password: 'longenough', name: 'U100', role: 'student' })).status).toBe(201)
     w.net.ip = '203.0.113.7'
     w.clock.t += HOUR + 1
-    expect((await w.browser().call('POST', '/auth/register', { email: 'u11@lab.test', password: 'longenough', name: 'U11', role: 'student' })).status).toBe(201)
-  })
+    expect((await w.browser().call('POST', '/auth/register', { email: 'u101@lab.test', password: 'longenough', name: 'U101', role: 'student' })).status).toBe(201)
+  }, 60_000)
 
   it('limits failed sign-ins for one account from one address, and lets the right password in from elsewhere', async () => {
     const w = world()

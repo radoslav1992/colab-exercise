@@ -262,7 +262,11 @@ export class App {
         })
         break
       case 'submission':
-        ;[key, make] = needsAccount(`submission:${route.assignment}:${route.student}`, async () => new ReviewView(await api.submission(route.assignment, route.student)))
+        ;[key, make] = needsAccount(`submission:${route.assignment}:${route.student}`, async () => {
+          // The list is only for going from one submission to the next: without it the page still works.
+          const [submission, assignment] = await Promise.all([api.submission(route.assignment, route.student), api.assignment(route.assignment).catch(() => null)])
+          return new ReviewView(submission, assignment?.role === 'teacher' ? assignment.students : [])
+        })
         break
       case 'assistant':
         ;[key, make] = needsAccount('assistant', async (u) => {
