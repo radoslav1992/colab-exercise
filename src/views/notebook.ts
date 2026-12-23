@@ -49,8 +49,10 @@ export interface NotebookOptions {
   heading?: string
   /** "Open" and drag and drop replace the notebook with a file from this device. */
   canOpenFiles?: boolean
-  /** Shown above the cells (the assignment, the grade form). */
+  /** Shown above the cells (the assignment, whose submission this is). */
   panel?: HTMLElement
+  /** Shown beside the cells where the window is wide enough, and above them where it is not (the grade form). */
+  side?: HTMLElement
   /** More buttons for the toolbar. */
   actions?: HTMLElement[]
   /** Replaces the last sentence of the footer, which says where the notebook is saved. */
@@ -214,7 +216,13 @@ export class NotebookView implements CellHost, View {
     sticky.append(header, statusbar)
     this.root.append(sticky, this.noticeEl)
     if (this.options.panel) this.root.append(this.options.panel)
-    this.root.append(this.cellsEl, footer, this.dropHint)
+    if (this.options.side) {
+      this.root.classList.add('with-side')
+      const columns = h('div', 'notebook-columns')
+      columns.append(this.options.side, this.cellsEl)
+      this.root.append(columns)
+    } else this.root.append(this.cellsEl)
+    this.root.append(footer, this.dropHint)
 
     this.showStatus(null, 'stopped')
     this.showSave('saved')

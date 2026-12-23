@@ -1234,11 +1234,113 @@ mark.placeholder {
   vector-effect: non-scaling-stroke;
 }
 
-.review-columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  gap: 12px 28px;
-  margin: 8px 0;
+/* A submission: the grade form is above the notebook, and beside it where there is room, so that it
+   stays in view however long the notebook is. */
+.grade-side {
+  width: calc(100% - 32px);
+  max-width: 1048px;
+  margin: 14px auto 0;
+}
+
+.grade-form {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.grade-form h2 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+}
+
+.regrade-note {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  font-size: 14px;
+}
+
+.grade-form .field-help {
+  margin: 10px 0 0;
+}
+
+/* The facts of a submission: next to each other, on as many lines as they need. */
+.review-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 32px;
+  margin: 0 0 12px;
+  font-size: 14.5px;
+}
+
+.review-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.review-facts dd {
+  margin: 0;
+}
+
+.review-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1100px) {
+  .with-side .topbar,
+  .with-side .statusbar,
+  .with-side .notebook-columns {
+    max-width: 1320px;
+  }
+
+  .with-side .assignment-panel,
+  .with-side .notice {
+    max-width: 1288px;
+  }
+
+  .notebook-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 8px;
+    margin: 0 auto;
+    padding-right: 16px;
+  }
+
+  .notebook-columns .cells {
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+  }
+
+  .grade-side {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+    margin: 0;
+    padding-top: 18px;
+  }
+
+  .grade-form {
+    position: sticky;
+    /* Under the site header and the notebook's toolbar. */
+    top: calc(var(--header-h, 0px) + 99px);
+    max-height: calc(100vh - var(--header-h, 0px) - 113px);
+    overflow-y: auto;
+  }
+
+  .to-grade {
+    display: none;
+  }
 }
 
 .facts {
@@ -1273,8 +1375,9 @@ mark.placeholder {
 }
 
 @media (max-width: 720px) {
-  .review-columns {
-    grid-template-columns: minmax(0, 1fr);
+  .review-steps {
+    flex-basis: 100%;
+    margin: 2px 0 6px;
   }
 
   .data-table thead {

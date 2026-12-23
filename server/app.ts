@@ -589,7 +589,8 @@ export function createApi(opts: ApiOptions) {
   })
 
   app.post('/auth/register', smallBody, async (c) => {
-    if (!(await limiter.hit(`register:${clientIp(c)}`, 10, 60 * MINUTE_MS))) return tooMany(c)
+    // A whole class signs up from one address: the network of a school or a university.
+    if (!(await limiter.hit(`register:${clientIp(c)}`, 100, 60 * MINUTE_MS))) return tooMany(c)
     const body = await readJson(c)
     const email = str(body?.email, 254)?.trim().toLowerCase()
     const password = str(body?.password, LIMITS.passwordMax)

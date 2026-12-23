@@ -839,6 +839,63 @@ print("RESULTS" + json.dumps(results))
     await idle.ctx.close()
   })
 
+  suite.test('grading one after another: the form stays in view, "Save and next" opens the next one to grade, and typed text is not lost', async () => {
+    assert(made.teacherCtx, 'needs the tests above')
+    const { assignmentId } = made
+    const page = await made.teacherCtx.newPage()
+    const problems = watch(page)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(`${base}/assignment?id=${assignmentId}`)
+    await page.locator('table.submissions').waitFor()
+    assertEqual(await page.locator('.grading-state').innerText(), '3 of 3 submissions still to grade.', 'what is left to grade: Sam handed in again after the grade')
+    const headings = await page.locator('main h2').allInnerTexts()
+    assert(headings.indexOf('Students and submissions') < headings.indexOf('Starter notebook'), 'submissions come before the starter')
+
+    await page.getByRole('link', { name: 'Continue grading' }).click()
+    const name = page.locator('.review-panel h1')
+    await name.waitFor()
+    const first = await name.innerText()
+    const firstUrl = page.url()
+    const grade = page.getByLabel('Grade (of 10 points)')
+
+    // However far down the notebook, the form is in the window.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    assert(await grade.evaluate((node) => node.getBoundingClientRect().top > 0 && node.getBoundingClientRect().bottom < window.innerHeight), 'the grade is in view at the end of the notebook')
+
+    // Nothing typed: nothing is saved, and the page stays.
+    await page.getByRole('button', { name: 'Save and next' }).click()
+    assertIncludes(await page.locator('.grade-form .form-error').innerText(), 'Type a grade or feedback first', 'an empty form does not go on')
+
+    // Something typed and not saved: leaving asks.
+    await grade.fill('7')
+    await page.locator('.review-steps button:enabled').first().click()
+    await page.locator('dialog[open]').getByRole('button', { name: 'Stay here' }).click()
+    assertEqual([page.url(), await grade.inputValue()], [firstUrl, '7'], 'still here, still typed')
+
+    await page.getByRole('button', { name: 'Save and next' }).click()
+    await page.waitForFunction((before) => document.querySelector('.review-panel h1') && window.location.href !== before, firstUrl)
+    await page.waitForFunction((before) => document.querySelector('.review-panel h1').textContent !== before, first)
+    assertEqual(await name.innerText(), 'Sam Student', 'the next one in the table')
+    assertEqual([await page.locator('.review-steps span').innerText(), await grade.inputValue()], ['2 of 3', '8.5'], 'its place, and the grade it had')
+    assertIncludes(await page.locator('.grade-form').innerText(), 'handed in again after this grade', 'why it is to be graded again')
+
+    // On a phone the form is above the notebook, with a way back to it.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await page.locator('.to-grade').click()
+    assert(await grade.evaluate((node) => node === document.activeElement), '"Grade" goes to the form')
+
+    // Take the grade back: the tests after this one expect one graded submission.
+    const secret = await page.evaluate((key) => localStorage.getItem(key), SECRET_KEY)
+    const undone = await made.teacherCtx.request.put(`${base}/api/assignments/${assignmentId}/submissions/${new URL(firstUrl).searchParams.get('student')}/grade`, {
+      headers: { [SESSION_HEADER]: secret },
+      data: { grade: null, feedback: '' },
+    })
+    assertEqual(undone.status(), 200, 'the grade is taken back')
+    assertEqual(unexpected(problems), [], 'console problems')
+    await page.close()
+  })
+
   suite.test('layout at 1280 and 390 px, light and dark, keyboard and focus: teacher and student pages', async () => {
     assert(made.teacherCtx, 'needs the tests above')
     const teacherPage = await made.teacherCtx.newPage()
@@ -893,7 +950,7 @@ print("RESULTS" + json.dumps(results))
         }),
       )
     }
-    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Mind to Code', 'Learn', 'My courses', 'Playground', 'Tess Teacher', 'Dark', 'My courses', 'Copy', 'New code'], 'tab order')
+    assertEqual(seen.map((s) => s.text), ['Skip to the content', 'Mind to Code', 'Learn', 'My courses', 'Playground', '0 day streak, 0/5 steps of today’s goal,', 'Tess Teacher', 'Switch to the dark theme', 'My courses', 'Copy'], 'tab order')
     assert(seen.every((s) => s.outline), `every focused element shows a focus outline (${JSON.stringify(seen.filter((s) => !s.outline))})`)
     // A dialog takes the keyboard, and Escape closes it.
     await teacherPage.getByRole('button', { name: 'New code' }).click()
@@ -1049,6 +1106,7 @@ print("RESULTS" + json.dumps(results))
     assertIncludes(await page.locator('dialog[open] .form-error').innerText(), 'do not match', 'the old password is refused')
     await page.locator('dialog[open]').getByLabel('Password').fill('the final password')
     await page.locator('dialog[open]').getByRole('button', { name: 'Sign in' }).click()
+    await page.locator('dialog[open]').waitFor({ state: 'detached' })
     await page.waitForURL('**/courses')
 
     // Delete the account: the page says exactly what goes, and asks for the password.

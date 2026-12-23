@@ -6,6 +6,7 @@ import { strToU8, zipSync } from 'fflate'
 import { LIMITS, MAX_NOTEBOOK_BYTES } from '../../shared/limits.ts'
 import { api, type StudentRow, type TeacherAssignmentView } from '../api.ts'
 import { safeFileName, toCsv, uniqueFileNames } from '../lib/export.ts'
+import { needsGrade } from '../lib/grading.ts'
 import { describeDropped, fitNotebook } from '../notebook/fit.ts'
 import { parseNotebook } from '../notebook/ipynb.ts'
 import { renderMarkdown } from '../notebook/markdown.ts'
@@ -175,8 +176,20 @@ export class TeacherAssignmentPage extends Page {
       s.checksTotal === null || s.checksPassed === null ? '' : `${s.checksPassed} of ${s.checksTotal}`,
       s.grade === null ? '' : assignment.points !== null ? `${formatNumber(s.grade)} of ${formatNumber(assignment.points)}` : formatNumber(s.grade),
       s.feedback.length > 80 ? `${s.feedback.slice(0, 80)}…` : s.feedback,
-      s.submittedAt === null ? '' : link({ view: 'submission', assignment: id, student: s.id }, s.gradedAt === null ? 'Open and grade' : 'Open', 'button small'),
+      s.submittedAt === null ? '' : link({ view: 'submission', assignment: id, student: s.id }, needsGrade(s) ? 'Open and grade' : 'Open', 'button small'),
     ])
+
+    // What there is to do, above the table: grade what is left, then release.
+    const toGrade = students.filter(needsGrade)
+    const gradingRow =
+      handedIn === 0
+        ? null
+        : el('div', { class: 'release-row' }, [
+            el('p', { class: 'grading-state' }, [
+              toGrade.length > 0 ? `${toGrade.length} of ${handedIn} submission${handedIn === 1 ? '' : 's'} still to grade.` : handedIn === 1 ? 'The submission is graded.' : `All ${handedIn} submissions are graded.`,
+            ]),
+            toGrade.length > 0 ? link({ view: 'submission', assignment: id, student: toGrade[0].id }, counts.graded > 0 ? 'Continue grading' : 'Start grading', 'button primary') : null,
+          ])
 
     const zip = button('Download all (.zip)', () => void this.downloadAll())
     zip.disabled = handedIn === 0
@@ -195,7 +208,7 @@ export class TeacherAssignmentPage extends Page {
             confirm: 'Release',
             run: () => api.updateAssignment(id, { gradesReleased: true }).then(() => undefined),
           }).then((ok) => ok && this.act(async () => {}, 'Released: students now see their grade and feedback.'))
-        }, 'button primary')
+        }, toGrade.length === 0 && handedIn > 0 ? 'button primary' : 'button')
     const releaseState = el('p', { class: 'release-state' }, [
       assignment.gradesReleased ? 'Grades and feedback are released: each student sees their own.' : 'Grades and feedback are not released: students do not see them yet.',
     ])
@@ -204,11 +217,12 @@ export class TeacherAssignmentPage extends Page {
     const submissions = el('section', { class: 'page-section' }, [
       el('h2', {}, ['Students and submissions']),
       chips,
+      gradingRow,
+      el('div', { class: 'release-row' }, [releaseState, release]),
       students.length > 0
         ? table('Students and submissions', ['Student', 'Status', 'Submitted', 'Checks', 'Grade', 'Feedback', 'Submission'], rows, 'submissions')
         : el('p', { class: 'empty' }, ['Nobody is enrolled in the course yet.']),
       el('p', { class: 'field-help' }, [`Checks: how many check cells passed in the student's last run, ${REPORTED_NOTE}. A student can change what their browser reports; run the notebook yourself to be sure.`]),
-      el('div', { class: 'release-row' }, [releaseState, release]),
       el('div', { class: 'form-buttons' }, [zip, csv]),
     ])
 
@@ -230,7 +244,9 @@ export class TeacherAssignmentPage extends Page {
       'button danger',
     )
 
-    return [...head, starter, details, submissions, el('section', { class: 'page-section' }, [el('h2', {}, ['Delete']), remove])]
+    // A draft is still being made, so its notebook comes first. After that the page is for grading.
+    const main = assignment.state === 'draft' && handedIn === 0 ? [starter, details, submissions] : [submissions, starter, details]
+    return [...head, ...main, el('section', { class: 'page-section' }, [el('h2', {}, ['Delete']), remove])]
   }
 
   private async replaceStarter(file: File): Promise<void> {
