@@ -6,3 +6,6 @@ dist-e2e
 __pycache__
 .DS_Store
 .data
+# Lesson videos: work files and the cuts to upload (scripts/video)
+scripts/video/.work
+scripts/video/out

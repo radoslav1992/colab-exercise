@@ -1545,6 +1545,182 @@ mark.placeholder {
   gap: 8px;
 }
 
+/* "Make a video" of a notebook: the picture on the left, the cells and their sentences on the right. */
+.video-dialog {
+  width: min(1120px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+}
+
+.video-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.video-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 26px;
+  margin-top: 6px;
+}
+
+.video-stage {
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+
+.video-frame {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.video-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.video-canvas[data-shape='tall'] {
+  width: auto;
+  height: min(62vh, 560px);
+  aspect-ratio: 9 / 16;
+}
+
+.video-stage progress {
+  margin-top: 8px;
+}
+
+.video-length {
+  margin: 8px 0 12px !important;
+  color: var(--text-2);
+}
+
+.video-buttons,
+.video-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.video-stage .form-status,
+.video-stage .form-error {
+  margin: 10px 0 0;
+}
+
+.video-form h3 {
+  margin: 20px 0 2px;
+  font-size: 1.05rem;
+}
+
+.video-helpers {
+  margin-top: 12px;
+}
+
+.video-shapes {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.video-shapes legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dialog .video-shapes label,
+.dialog .video-check,
+.dialog .video-scenes label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+.dialog .video-form input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.video-scenes {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog .video-scenes li {
+  margin: 0;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--border);
+}
+
+.video-scenes code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-scenes label span {
+  flex: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.video-scenes textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  resize: vertical;
+}
+
+.video-dialog [hidden] {
+  display: none;
+}
+
+.video-dialog .video-helpers[hidden],
+.video-dialog .video-scenes textarea[hidden] {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .video-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .video-stage {
+    position: static;
+  }
+
+  .video-canvas[data-shape='tall'] {
+    height: 46vh;
+  }
+}
+
 .drop-hint {
   position: fixed;
   inset: 12px;
@@ -2850,6 +3026,80 @@ mark.placeholder {
   padding: 16px 22px 24px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* The lesson in a minute. */
+.lesson-video {
+  margin-bottom: 12px;
+}
+
+.lesson-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #101a3a;
+}
+
+.lesson-video-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-video-start:hover {
+  border-color: var(--primary);
+}
+
+.lesson-video-picture {
+  position: relative;
+  flex: none;
+  width: 136px;
+}
+
+.lesson-video-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.lesson-video-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+.lesson-video-play .icon {
+  display: block;
+  box-sizing: content-box;
+  width: 12px;
+  height: 12px;
+  padding: 7px;
+  border-radius: 50%;
+  background: #2450c4;
+  color: #fff;
+}
+
+.lesson-video-text {
+  display: grid;
+  gap: 2px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.lesson-video-text strong {
+  color: var(--text);
+  font-size: 15px;
 }
 
 /* "What you'll learn" and "Already run for you": boxes that fold away. */

@@ -4,13 +4,13 @@
  * (or against the Node server, see run.mjs).
  */
 import { strFromU8, unzipSync } from 'fflate'
-import { assert, assertEqual, assertExcludes, assertIncludes, cell, notebook, outputText, runAll, runCell, waitIdle } from './helpers.mjs'
+import { assert, assertEqual, assertExcludes, assertIncludes, cell, notebook, outputText, runAll, runCell, waitIdle, PARSED_HANDLER } from './helpers.mjs'
 
 const SECRET_KEY = 'notebook-lab:session-secret'
 const SESSION_HEADER = 'x-session-secret'
 
 /** NumPy cannot be downloaded where these tests usually run. Everything else on the console is a failure. */
-const ALWAYS_EXPECTED = [/numpy/i]
+const ALWAYS_EXPECTED = [PARSED_HANDLER, /numpy/i]
 
 function watch(page) {
   const problems = []

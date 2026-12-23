@@ -22,6 +22,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply colab-exercise --remote",
     "reset-link": "node scripts/reset-link.ts",
     "doodles": "node scripts/doodles.mjs",
+    "video": "node scripts/video/make.ts",
     "exams": "node scripts/exam-pool.mjs",
     "landing": "node scripts/landing-lessons.ts",
     "deploy": "wrangler deploy"

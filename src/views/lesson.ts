@@ -28,6 +28,7 @@ import { openAuthDialog } from '../ui/auth.ts'
 import { button, el, uid } from '../ui/dom.ts'
 import { bar, levelBar } from '../ui/game.ts'
 import { iconButton, markdown } from '../ui/bench.ts'
+import { VIDEOS, type LessonVideo } from '../learn/videos.ts'
 import { createEditor } from '../ui/editor.ts'
 import { icon } from '../ui/icons.ts'
 import { renderOutput } from '../ui/output.ts'
@@ -469,6 +470,25 @@ export class LessonView implements View {
     this.drawSteps(false)
   }
 
+  /** The lesson in a minute: a picture with a play button, and the player in its place once it is pressed. */
+  private videoBox(slug: string, video: LessonVideo): HTMLElement {
+    const picture = el('img', { src: `/videos/${slug}.jpg`, alt: '', width: 960, height: 540 })
+    const button = el('button', { type: 'button', class: 'lesson-video-start', ariaLabel: `Watch the video: ${video.title}, ${video.seconds} seconds` }, [
+      el('span', { class: 'lesson-video-picture' }, [picture, el('span', { class: 'lesson-video-play' }, [icon('play')])]),
+      el('span', { class: 'lesson-video-text' }, [el('strong', {}, [video.title]), el('span', {}, [`Watch it in ${video.seconds} seconds`])]),
+    ])
+    const box = el('div', { class: 'lesson-video' }, [button])
+    button.addEventListener('click', () => {
+      const player = el('video', { src: `/videos/${slug}.mp4`, poster: `/videos/${slug}.jpg`, controls: true, playsInline: true, ariaLabel: video.title })
+      box.classList.add('is-open')
+      box.replaceChildren(player)
+      player.focus()
+      // Refused only where the browser wants another click: the player's own button is there for that.
+      void player.play().catch(() => {})
+    })
+    return box
+  }
+
   private build(): void {
     const { lesson } = this
     const track = trackOf(lesson.slug)
@@ -487,6 +507,8 @@ export class LessonView implements View {
     // What the lesson is about. Somebody who comes back to a lesson they have begun has read it: it is folded away then.
     const intro = el('details', { class: 'intro' }, [el('summary', {}, [icon('book'), 'What you’ll learn', icon('chevron')]), markdown(lesson.intro, 'lesson-intro intro-body')])
     intro.open = lessonProgress(lesson.slug).steps.length === 0
+    const video = VIDEOS[lesson.slug]
+    if (video) this.scrollEl.append(this.videoBox(lesson.slug, video))
     this.scrollEl.append(intro, this.stepsEl, this.moreEl, this.endEl)
 
     // The lesson before and the one after, and where the progress is kept.

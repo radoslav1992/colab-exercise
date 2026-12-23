@@ -34,6 +34,7 @@ export class StarterView implements View {
         heading: 'Starter notebook',
         panel,
         canOpenFiles: true,
+        video: true,
         savedWhere: 'The starter is saved on the server while you type.',
       },
     )

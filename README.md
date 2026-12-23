@@ -255,6 +255,15 @@ Both are ported from Cell by Cell, and both ask an AI model from the server, nev
 
 **Not verified here:** no request reached a real model (there was no key and no gateway where this was built). The routes, the limits, the prompt, the parsing of replies and the edits were tested with a stand-in model, and the Cloudflare path with a fake AI binding.
 
+### Videos
+
+There are two kinds, and they share only the captions (`shared/captions.ts`) and the sounds (`public/video-sounds/`).
+
+- **Lesson videos** (`scripts/video/`, with its own README). A script of sentences and actions is filmed in the real lesson page, in Chromium, in time with a recorded narration: a wide cut for the lesson page and YouTube and a tall one for phones. A lesson with a finished video (`src/learn/videos.ts`, files in `public/videos/`) shows it above its introduction. `/videos/*` goes through the Worker because Safari plays a video only from a server that answers `Range` requests, which static assets do not (`server/ranges.ts`).
+- **"Make a video"** (`src/ui/video.ts`, `src/video/`). In the playground, a starter and the assistant's notebook, a person picks up to eight cells, writes a sentence for each and gets a captioned video, wide or tall. `plan.ts` turns the notebook into times, `draw.ts` paints any moment on a canvas, and `record.ts` plays it and records it with the browser's own recorder, in real time: MP4 in Chrome, Edge and Safari, WebM in Firefox. It is not offered on a student's work for an assignment.
+
+The maker works without the server. Two extras need it (`server/video.ts`): "Write the sentences for me" asks the tutor's model and counts as one of the person's questions to the tutor, so it is on when the tutor is on; "Add a voice" needs the secret `ELEVENLABS_API_KEY` (`npx wrangler secret put ELEVENLABS_API_KEY`), and spends that account's credits. `ELEVENLABS_VOICE` and `ELEVENLABS_MODEL` change the voice. **Not verified here:** neither extra reached the real service from the app; both were tested with stand-ins.
+
 ### How Python and JavaScript talk
 
 - The worker registers the JavaScript bridge as the Python module `_lab_js`. Python calls `_lab_js.call(method, json, buffers)` and gets a promise; JavaScript answers with `{ json, buffers }`.
@@ -310,6 +319,8 @@ All under `/api`, all JSON. `S` = needs to be signed in, `T` = only the course's
 | `GET /certificates`, `POST /certificates` | S | my certificates; make one, or change the name on it |
 | `GET /certificates/:id` | | one certificate, for anybody with its id |
 | `GET /tutor`, `POST /tutor` | | whether lessons offer the tutor here and how many questions this account has left today; ask about a step (`{lesson, step, code, checker, output, question}`, accounts only: 401 for a guest, 429 at a limit, 502 when the model fails, and the question is not counted) |
+| `GET /video` | | what the video maker may offer: whether sentences and a voice are available, and how many are left today |
+| `POST /video/story`, `/video/voice` | S | a title and a sentence for each cell (`{title, cells}`); the sentences as an MP3 with the time of every word (`{lines}`). Limits and errors as for the tutor |
 | `GET /assistant`, `POST /assistant` | | whether the assistant is on and how many messages are left today; send the notebook's cells and the chat, get `{say, edits, assignment?, left}` back (accounts only, limits and errors as for the tutor) |
 | `GET /courses`, `POST /courses`, `POST /courses/join` | S | my courses, and the courses my address is invited to; create one; join by code |
 | `GET /courses/:id` | S | the course: for the teacher with join code, roster, invitations and assignments; for a student with their assignments and status; for somebody who is invited (`role: "invited"`) its name, term, description and teacher, nothing more |
@@ -380,6 +391,7 @@ Enforced by the server (`shared/limits.ts`), each with a message that says what 
 | Invitation emails | 3 a day to one address (from all courses together), 400 a day per teacher, 3,000 a day for the site |
 | Writes (saves included) | 600 per 10 minutes per person |
 | Questions to the tutor | 5 per account a day, 200 a day for everyone (`TUTOR_PER_VISITOR`, `TUTOR_PER_DAY`); a question 300 characters, the step's code 6,000 |
+| A video of a notebook | 8 cells, a title of 60 and sentences of 160 characters; the sentences written count as a question to the tutor; 2 voice-overs per account a day, 40 a day for everyone |
 | Messages to the assistant | 10 per teacher a day, 150 a day for everyone (`ASSISTANT_PER_USER`, `ASSISTANT_PER_DAY`); a message 2,000 characters, a notebook 200 cells and 200,000 characters |
 
 **The 1 MB limit.** D1 stores at most 2 MB in one value. When a notebook is larger than 1 MB, the page leaves the largest binary outputs out of the copy it sends: images, and sound or video, also when they are embedded in an HTML output (which is how `lab.play` shows a player). Each is replaced by a line that says what was left out; the save state says "Saved on the server without N large outputs" and a notice names them. Code, Markdown and text outputs are never dropped: if the notebook is still too large, it is not saved on the server and the page says so. The page, the copy in the browser and the downloaded file keep everything. What is submitted is the server's copy, so a teacher sees the note instead of the picture and can run the cell.
@@ -566,6 +578,7 @@ tasks/                    the tasks of the daily puzzle, the skills test and the
   src/views/              notebook, the lesson map, a lesson (with the tutor), the learner's progress, courses, course, assignment, review, the assistant, account, privacy
   src/learn/              the lessons: reading the files, the tracks, progress in this browser, and the rules of XP, levels, streaks, quests and badges (game.ts)
   src/ui/game.ts          the rings, the "Today" panel, the pill in the header, medals and the notes that say what was earned
+  src/video/              a video of a notebook: its times, its drawing, its recording
   src/assistant/          applying the assistant's edits to a notebook
   src/api.ts, session.ts  the page's side of the API; who is signed in
   src/invitations.ts      the mail-program links for invitations, and the line that says what happened to each address
@@ -576,19 +589,23 @@ shared/limits.ts          limits and rules that server and page both use (also: 
 shared/invite.ts          the words and the link of an invitation, for the server's email and the teacher's own mail program
 shared/progress.ts        progress in the lessons: its shape, its limits, and the merge of two copies
 shared/tasks.ts, exam.ts  a task and how it is checked; the exams' rules and what page and server exchange about them
+shared/captions.ts, video.ts  the captions of a video; the limits of the video maker and what it exchanges with the server
 shared/tutor.ts, assistant.ts  what the page and the server exchange with the tutor and the assistant, and their limits
 server/                   the API (Hono), SQLite for local runs, rate limits, the daily sweep
   server/tutor.ts, assistant.ts, tutorModel.ts  the prompts, reading the replies, and asking the model (Cloudflare or Anthropic)
   server/lessons.ts, lesson-assets.ts  where the server reads a lesson: lessons/ under Node, dist/lesson-data/ on the Worker
+  server/video.ts, ranges.ts  the words and the voice of a video; parts of a video file
   server/cloudflare-mail.ts  sending through the Worker's email binding
 worker/index.ts           Cloudflare Workers entry
 migrations/               the D1 schema
 scripts/                  dev.mjs (API + Vite), reset-link.ts, doodles.mjs (draws the doodles and the icon), lessons-json.ts (the lessons for the Python tests), landing-lessons.ts (the list of lessons on the landing page)
+scripts/video/            makes the lesson videos (see its README)
+public/videos/            the finished lesson videos and their pictures
 python/lab/               the lab package (Python, bundled into the worker)
 notebooks/                the six sample notebooks
 public/_headers           security headers for the pages and files
 public/theme.js           applies the chosen theme before the first paint
-wrangler.jsonc            Cloudflare: assets, Worker for /api/*, D1, cron, the AI binding
+wrangler.jsonc            Cloudflare: assets, Worker for /api/* and /videos/*, D1, cron, the AI binding
 tests/unit/               vitest: lab against Pyodide in Node, project checks (more tests sit next to the code in src/ and server/)
 tests/python/             the notebooks, the lab package and every step of every lesson under CPython
 tests/e2e/                the landing page and the app in Chromium (Playwright), against the Node server and the Worker under wrangler dev

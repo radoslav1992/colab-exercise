@@ -84,7 +84,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
             'Your submissions: for each assignment, the latest notebook you submitted, when you first and last submitted, how many times, whether it was late, and how many check cells your browser reported as passed.',
             'Grades and feedback your teacher gives for a submission.',
             'For a short time: counters that limit repeated attempts (sign-in, sign-up, join codes, saving), keyed by email address, account or IP address; and, if you ask for one, a hash of a password reset link.',
-            'For a day: how many questions you asked the tutor and how many messages you sent the assistant, keyed by your account, and how many came from your IP address. Not the questions, the messages or the replies.',
+            'For a day: how many questions you asked the tutor and how many messages you sent the assistant, keyed by your account, and how many came from your IP address. Not the questions, the messages or the replies. The same goes for the videos whose sentences you had written or read aloud.',
           ],
           'In your browser: the session cookie and the session secret that keep you signed in, a copy of the notebooks you are working on and of your progress in the lessons (so that work survives being offline), your theme, and your Hugging Face token if you set one. The code you type for the daily puzzle, the skills test and an exam is kept in the browser tab until you hand it in or close the tab. Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser. Only progress that could not be saved to your account yet, for example because you were offline, stays in the browser until you sign in again.',
         ],
@@ -107,6 +107,13 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
         ],
       },
       {
+        heading: 'Making a video of a notebook',
+        blocks: [
+          'A video is drawn and recorded in your browser and saved on your device. The video, the pictures in it and the notebook are not sent anywhere for that.',
+          `Two buttons there use the server, where the operator has switched them on, and only when you press them. "Write the sentences for me" sends the title, and the code, the text above and the start of the output of the cells you picked. ${MODEL_TERMS} "Add a voice" sends the sentences to ElevenLabs, a company in the United States, which returns them as speech and handles them under its own terms. Your name, email address and account are not part of either. This site doesn't keep the text, the sentences or the sound.`,
+        ],
+      },
+      {
         heading: 'Who can see what',
         blocks: [
           [
@@ -123,7 +130,7 @@ export function privacySections(controller: Controller, accounts: boolean): Lega
       {
         heading: 'Where it is stored',
         blocks: [
-          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else. The only exceptions are what you send to the tutor or the assistant, as described above, and the emails this site sends, which the email service of Cloudflare delivers.',
+          'The site and its database are hosted by Cloudflare (Cloudflare Workers and the D1 database). Cloudflare processes the data on behalf of the data controller and, as the host, sees the technical details of each request, such as your IP address. The data is not sold, not used for advertising and not shared with anyone else. The only exceptions are what you send to the tutor or the assistant and what you have written or read aloud for a video, as described above, and the emails this site sends, which the email service of Cloudflare delivers.',
         ],
       },
       {

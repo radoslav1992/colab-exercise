@@ -100,6 +100,7 @@ export class AssistantView implements View {
       mode: 'remote',
       heading: 'Assistant: a notebook for your course',
       canOpenFiles: true,
+      video: true,
       actions: [startOver],
       savedWhere: 'This notebook and the conversation are kept in this browser until you make an assignment of them.',
       onChanged: () => this.changed(),

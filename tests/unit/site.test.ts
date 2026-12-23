@@ -294,9 +294,9 @@ describe('the Worker', () => {
 describe('wrangler.jsonc', () => {
   const config = parseJsonc(readFileSync('wrangler.jsonc', 'utf8')) as Record<string, any>
 
-  it('runs the Worker for the API only and serves pages as files, with a real 404', () => {
+  it('runs the Worker for the API and the videos only and serves pages as files, with a real 404', () => {
     expect(config.main).toBe('worker/index.ts')
-    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', not_found_handling: '404-page', run_worker_first: ['/api/*'] })
+    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', not_found_handling: '404-page', run_worker_first: ['/api/*', '/videos/*'] })
   })
 
   it('binds the database with its migrations, and a daily cron', () => {

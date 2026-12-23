@@ -15,6 +15,7 @@ import { SESSION_HEADER, type AssignmentState, type Role, type StudentStatus } f
 import type { CourseProgress } from '../shared/progress.ts'
 import type { AskQuestion, AskReply } from '../shared/ask.ts'
 import type { Certificate, ExamKind, ExamStatus } from '../shared/exam.ts'
+import type { StoryAsk, StoryReply, VideoStatus, VoiceReply } from '../shared/video.ts'
 import type { TutorAsk, TutorReply, TutorStatus } from '../shared/tutor.ts'
 import { SECRET_KEY } from './keys.ts'
 
@@ -354,6 +355,10 @@ export const api = {
   tutorStatus: () => request<TutorStatus>('GET', '/tutor'),
   /** One question about one step of a lesson. An error carries `left` in its data when the server knows it. */
   askTutor: (body: TutorAsk) => request<TutorReply>('POST', '/tutor', { body }),
+  /** What the server can add to a video of a notebook: the sentences, and a voice. */
+  videoStatus: () => request<VideoStatus>('GET', '/video'),
+  videoStory: (body: StoryAsk) => request<StoryReply>('POST', '/video/story', { body }),
+  videoVoice: (lines: string[]) => request<VoiceReply>('POST', '/video/voice', { body: { lines } }),
   /** A question to the tutor in the corner of a page. It comes out of the same allowance. */
   askCorner: (body: AskQuestion) => request<AskReply>('POST', '/tutor/ask', { body }),
   /** The exams: what is running, how the last attempts went, and when the next may start. */

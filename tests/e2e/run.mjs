@@ -18,7 +18,7 @@
  * the Worker without a database, and the build folder on a server without the API. The lessons
  * (lessons.mjs) run on the Node server, and their progress in an account where the accounts run.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,6 +29,7 @@ import { register as registerLab } from './lab.mjs'
 import { register as registerLanding, registerWithoutAccounts } from './landing.mjs'
 import { register as registerLessons } from './lessons.mjs'
 import { register as registerPractice } from './practice.mjs'
+import { register as registerVideos } from './videos.mjs'
 import { startServer } from './server.mjs'
 import { startWorker } from './worker.mjs'
 
@@ -175,18 +176,28 @@ if (wants('accounts')) {
 let practiceServer = null
 if (wants('practice')) {
   const asked = []
+  const spoken = []
   practiceServer = await startServer({
     root: dist,
     headersFile: join(repo, 'public', '_headers'),
+    // The voice of a video: a bell instead of a person, with each letter timed at a twentieth of a second.
+    speak: async (text) => {
+      spoken.push(text)
+      return { audio: readFileSync(join(repo, 'public/video-sounds/chime3.mp3')).toString('base64'), starts: [...text].map((_, i) => i * 0.05), ends: [...text].map((_, i) => i * 0.05 + 0.05) }
+    },
     tutor: {
       model: 'a stand-in',
       ask: async (prompt) => {
         asked.push(prompt)
+        // The words of a video are asked for with the same model (server/video.ts).
+        const cells = /Write the title and (\d+) line/.exec(prompt.user)?.[1]
+        if (cells) return { text: JSON.stringify({ title: 'A budget in Python', lines: Array.from({ length: Number(cells) }, (_, i) => `This is what cell ${i + 1} is for, in one short sentence.`) }) }
         return { text: 'Python reads from top to bottom. Give the name a value **before** the line that uses it:\n\n```python\nprice = 12\nprint(price * 2)\n```\n\nPAGES: lesson:first-program, page:/errors' }
       },
     },
   })
   registerPractice(suite, { ...env, practice: { url: practiceServer.url, db: practiceServer.db, asked } })
+  registerVideos(suite, { ...env, practice: { url: practiceServer.url, asked, spoken } })
 }
 
 console.log(`End-to-end tests (Chromium ${browser.version()})\n  notebooks: the Node server (${server.url})\n  accounts:  ${accounts.describe}\n`)

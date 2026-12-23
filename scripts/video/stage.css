@@ -1,0 +1,302 @@
+/* The look of the lesson videos: the site's squared paper, serif titles, handwriting and highlighter. */
+@import '../../src/base.css';
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+}
+#stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  color: #14181d;
+  font-family: 'Inter Variable', system-ui, sans-serif;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f5f6f8;
+}
+iframe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+.paper {
+  position: absolute;
+  inset: 0;
+  background-color: #fbfcfe;
+  background-image: linear-gradient(#dfe6f7 2px, transparent 2px), linear-gradient(90deg, #dfe6f7 2px, transparent 2px);
+  background-size: 60px 60px;
+  background-position: -2px -2px;
+}
+.card h1 {
+  margin: 0;
+  font: 640 132px/1.06 Fraunces, serif;
+  letter-spacing: -0.028em;
+  text-wrap: balance;
+}
+.hand {
+  margin: 0;
+  font: 600 78px/1 Caveat, cursive;
+  color: #2450c4;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 750 34px/1 'Inter Variable', sans-serif;
+  letter-spacing: -0.02em;
+}
+.brand img {
+  width: 52px;
+  height: 52px;
+}
+#corner {
+  position: absolute;
+  left: 64px;
+  top: 52px;
+}
+
+/* The opening question, beside the code that shows the problem. */
+.hook-body {
+  position: absolute;
+  inset: 0 120px 170px;
+  display: grid;
+  grid-template-columns: 1.08fr 1fr;
+  align-items: center;
+  gap: 90px;
+}
+#hook-ask span {
+  display: block;
+}
+.hook-sheet {
+  position: relative;
+}
+#hook-code {
+  margin: 0;
+  padding: 40px 48px;
+  border: 2px solid #cdd3db;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgb(36 80 196 / 0.13);
+  font: 500 40px/1.55 'JetBrains Mono Variable', monospace;
+  color: #14181d;
+}
+#hook-code span {
+  display: block;
+  white-space: pre;
+}
+#hook-code i {
+  font-style: normal;
+}
+#hook-note {
+  position: absolute;
+  right: 10px;
+  bottom: -62px;
+  rotate: -4deg;
+  color: #e5533d;
+}
+
+/* The title: a highlighter goes over the words as they are spoken. */
+.title-body {
+  position: absolute;
+  inset: 0 120px 130px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.title-body h1 {
+  position: relative;
+  font-size: 196px;
+  line-height: 1.12;
+  padding: 0 40px;
+}
+#title-text {
+  position: relative;
+}
+#title-swipe,
+#outro-swipe {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.14em;
+  height: 0.46em;
+  background: #ffe27a;
+  border-radius: 0.05em 0.16em 0.07em 0.14em;
+  transform-origin: 0 50%;
+}
+#title-hand {
+  margin-top: 26px;
+  font-size: 118px;
+  rotate: -2deg;
+}
+
+.outro-body {
+  position: absolute;
+  inset: 0 120px 170px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+#outro-logo {
+  width: 150px;
+  height: 150px;
+}
+#outro-name {
+  margin-top: 30px;
+  font-size: 118px;
+}
+#outro-line {
+  margin: 20px 0 0;
+  font-size: 44px;
+  color: #4a5360;
+}
+#outro-url {
+  position: relative;
+  margin: 56px 0 0;
+  padding: 0 22px;
+  font: 750 104px/1.2 'Inter Variable', sans-serif;
+  letter-spacing: -0.035em;
+  color: #2450c4;
+}
+#outro-url span:last-child {
+  position: relative;
+}
+#outro-hand {
+  margin-top: 22px;
+  color: #0b6a3f;
+}
+
+/* What the camera adds to the lesson: a highlighter, a pointer and the captions. */
+#marks {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+#marks div {
+  position: absolute;
+  background: #ffe27a;
+  border-radius: 5px 14px 7px 12px;
+  transform-origin: 0 50%;
+}
+#pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 58px;
+  height: 58px;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+}
+#ring {
+  position: absolute;
+  left: -34px;
+  top: -34px;
+  width: 68px;
+  height: 68px;
+  border: 5px solid #2450c4;
+  border-radius: 50%;
+  opacity: 0;
+}
+#captions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 56px;
+  display: flex;
+  justify-content: center;
+}
+#caption {
+  position: relative;
+  margin: 0;
+  padding: 18px 26px 21px;
+  border-radius: 14px;
+  background: #101a3a;
+  color: #fff;
+  font: 700 54px/1.15 'Inter Variable', sans-serif;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  box-shadow: 0 14px 36px rgb(16 26 58 / 0.32);
+}
+#caption span {
+  position: relative;
+  display: inline-block;
+  padding: 0 9px;
+}
+#caption b {
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  border-radius: 6px 12px 7px 11px;
+  background: #ffe27a;
+}
+#bar {
+  display: none;
+}
+
+/* 1080 x 1920. The bottom quarter is where the apps put their own buttons and text. */
+.tall #corner {
+  display: none;
+}
+.tall #bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 176px;
+  padding: 44px 56px 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fbfcfe;
+  border-bottom: 2px solid #dfe6f7;
+}
+.tall #bar-title {
+  font: 600 58px/1 Caveat, cursive;
+  color: #2450c4;
+}
+.tall .card h1 {
+  font-size: 104px;
+}
+.tall .hook-body {
+  inset: 210px 70px 700px;
+  grid-template-columns: 1fr;
+  align-content: center;
+  gap: 60px;
+}
+.tall #hook-code {
+  font-size: 36px;
+}
+.tall #captions {
+  bottom: auto;
+  top: 1300px;
+}
+.tall #caption {
+  font-size: 50px;
+}
+.tall .title-body {
+  inset: 210px 50px 640px;
+}
+.tall .title-body h1 {
+  font-size: 150px;
+}
+.tall .outro-body {
+  inset: 200px 50px 640px;
+}
+.tall #outro-line {
+  font-size: 42px;
+}
+.tall #outro-url {
+  font-size: 100px;
+}

@@ -10,8 +10,10 @@ import type { Context } from 'hono'
 import { createApi, type ApiOptions, type AssistantOptions, type OutgoingEmail, type TutorOptions } from './app.ts'
 import { asSqlDb, openDb } from './db.ts'
 import { lessonsFromFolder } from './lessons.ts'
+import { isVideo, withRange } from './ranges.ts'
 import { createStatic, type StaticOptions } from './static.ts'
 import { sweepExpired } from './sweep.ts'
+import type { Speaker } from './video.ts'
 
 export interface ServerConfig {
   port: number
@@ -29,6 +31,8 @@ export interface ServerConfig {
   /** "Ask the tutor" in the lessons, and the teacher's assistant (server/tutorModel.ts). Without them, both are off. */
   tutor?: TutorOptions
   assistant?: AssistantOptions
+  /** The voice of the videos people make of a notebook (server/video.ts). */
+  speak?: Speaker
   /** The folder with the lessons' Markdown files, which the tutor looks steps up in (default: ./lessons). */
   lessonsFolder?: string
   /** Listen on this address only (default: 127.0.0.1). */
@@ -54,6 +58,7 @@ export function createHandler(config: Omit<ServerConfig, 'port' | 'databasePath'
     now: config.now,
     tutor: config.tutor,
     assistant: config.assistant,
+    speak: config.speak,
     lessons: lessonsFromFolder(config.lessonsFolder ?? './lessons'),
     ...apiOptions,
   })
@@ -64,7 +69,8 @@ export function createHandler(config: Omit<ServerConfig, 'port' | 'databasePath'
     if (!files) return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 })
     const answer = files(pathname)
-    return new Response(request.method === 'HEAD' ? null : (answer.body as BodyInit | null), { status: answer.status, headers: answer.headers })
+    const response = new Response(request.method === 'HEAD' ? null : (answer.body as BodyInit | null), { status: answer.status, headers: answer.headers })
+    return isVideo(pathname) ? withRange(request, response) : response
   }
 }
 

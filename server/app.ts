@@ -28,12 +28,14 @@ import {
 import type { AssistantReply, AssistantStatus } from '../shared/assistant.ts'
 import { invitationLink, invitationSubject, invitationText } from '../shared/invite.ts'
 import { canonical, mergeProgress, PROGRESS_LIMITS, sanitizeProgress, type CourseProgress } from '../shared/progress.ts'
+import { VOICES_PER_DAY, VOICES_PER_USER, type VideoStatus } from '../shared/video.ts'
 import { TUTOR_LIMITS, TUTOR_PER_DAY, TUTOR_PER_VISITOR, type TutorStatus } from '../shared/tutor.ts'
 import { burnPasswordCheck, equalText, hashPassword, hashToken, ID_PATTERN, newId, newJoinCode, newToken, verifyPassword } from './crypto.ts'
 import { RateLimiter } from './rate-limit.ts'
 import { examRoutes } from './exam.ts'
 import { ASSIGNMENT_COLUMNS, type AssignmentRow, type CourseRow, type SqlDb, type UserRow } from './sql.ts'
 import type { LessonSource, TutorModel, TutorPrompt } from './tutor.ts'
+import type { Speaker } from './video.ts'
 
 export const SESSION_COOKIE = 'notebook_lab_session'
 export const SESSION_DAYS = 30
@@ -100,6 +102,8 @@ export interface ApiOptions {
   lessons?: LessonSource
   /** The assistant at /assistant (server/assistant.ts). */
   assistant?: AssistantOptions
+  /** Speaks the sentences of a video (server/video.ts). Without it, videos have captions and music only. */
+  speak?: Speaker
 }
 
 export interface PublicUser {
@@ -1610,6 +1614,75 @@ export function createApi(opts: ApiOptions) {
     const ask = readAsk(await readJson(c))
     if (!ask) return fail(c, 400, 'That question could not be read. It may be too long.')
     return askModel(c, user, askPrompt(ask), (answer) => ('declined' in answer ? { answer: 'The tutor cannot help with that one. Ask about Python, AI or this site.', pages: [] } : askReply(answer.text)))
+  })
+
+  // --- Videos of a notebook (server/video.ts) --------------------------------------------------------
+
+  const { speak } = opts
+  const VOICE_ALL = 'voice:all'
+  const voicesLeft = async (userId: string) => Math.max(0, VOICES_PER_USER - (await limiter.used(`voice:u:${userId}`)))
+
+  // What the page may offer: the video is made in the browser, and only its words can come from here.
+  app.get('/video', async (c) => {
+    const user = c.get('user')
+    const status: VideoStatus = {
+      story: Boolean(tutor),
+      voice: Boolean(speak),
+      signedIn: Boolean(user),
+      stories: tutor && user ? await tutorLeft(user.id) : 0,
+      voices: speak && user ? await voicesLeft(user.id) : 0,
+    }
+    return c.json(status)
+  })
+
+  // A title and a sentence for each cell. It counts as a question to the tutor, whose model writes it.
+  app.post('/video/story', smallBody, async (c) => {
+    if (!tutor) return c.json({ error: 'The sentences cannot be written for you here. Write your own.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to have the sentences written for you.')
+    const { readStory, readStoryAsk, storyPrompt } = await import('./video.ts')
+    const ask = readStoryAsk(await readJson(c))
+    if (!ask) return fail(c, 400, 'Those cells could not be read. Choose fewer of them and try again.')
+    return askModel(c, user, storyPrompt(ask), (answer) => {
+      if ('declined' in answer) return { title: '', lines: [] }
+      const story = readStory(answer.text, ask.cells.length)
+      if (!story) throw new Error('The model did not write one line for each cell.')
+      return story
+    })
+  })
+
+  // The sentences, spoken. Each one costs the site real money, so an account gets a few a day.
+  app.post('/video/voice', smallBody, async (c) => {
+    if (!speak) return c.json({ error: 'There is no voice here. The video has captions and music.' }, 503)
+    const user = c.get('user')
+    if (!user) return fail(c, 401, 'Sign in to add a voice.')
+    const { readLines, speakLines } = await import('./video.ts')
+    const lines = readLines(await readJson(c))
+    if (!lines) return fail(c, 400, 'Every scene needs a sentence before the voice can read it.')
+    const key = `voice:u:${user.id}`
+    const counted: string[] = []
+    const limits: Array<[string, number, string]> = [
+      [key, VOICES_PER_USER, `You have used your ${VOICES_PER_USER} voice-overs for today. Captions and music always work.`],
+      [VOICE_ALL, VOICES_PER_DAY, 'The voice has read all it can today. It is back tomorrow. Captions and music always work.'],
+      [`voice-ip:${clientIp(c)}`, VOICES_PER_USER * 10, 'Too many voice-overs have come from this network today. Captions and music always work.'],
+    ]
+    const giveBack = async () => {
+      for (const k of counted) await limiter.refund(k)
+    }
+    for (const [name, most, message] of limits) {
+      if (!(await limiter.hit(name, most, DAY_MS))) {
+        await giveBack()
+        return fail(c, 429, message, { left: await voicesLeft(user.id) })
+      }
+      counted.push(name)
+    }
+    try {
+      return c.json({ ...(await speakLines(speak, lines)), left: await voicesLeft(user.id) })
+    } catch (err) {
+      await giveBack()
+      console.error('The voice could not read:', err)
+      return c.json({ error: 'The voice could not read the sentences just now. Try again in a minute, or save the video without it.', left: await voicesLeft(user.id) }, 502)
+    }
   })
 
   // --- The teacher's assistant (server/assistant.ts) ------------------------------------------------
