@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import agentLoop from '../../scripts/video/agent-loop/video.ts'
 import loops from '../../scripts/video/loops/video.ts'
+import tour from '../../scripts/video/tour/video.ts'
 import { alignWords, narrationOf, phrasesOf, plain, planOf, tokensOf, type VideoScript, type Word } from '../../scripts/video/script.ts'
 
 const speak = (text: string, from = 0): Word[] => text.split(' ').map((word, i) => ({ text: word, start: from + i * 0.3, end: from + i * 0.3 + 0.25 }))
@@ -44,8 +45,21 @@ describe('the script of a lesson video', () => {
     expect(plan.shots.at(-1)!.end).toBe(plan.seconds)
   })
 
-  it('is short enough for a minute, in both of the first videos', () => {
-    for (const script of [loops, agentLoop]) {
+  it('gives every page of a tour a shot of its own, and refuses there what only a lesson can do', () => {
+    const script: VideoScript = {
+      lesson: 'loops', title: 'T', description: '', hook: { ask: [], code: '' },
+      beats: [{ say: 'Hello there.', scene: 'hook' }, { say: 'The exam page.', open: '/exam', ring: 'h1' }, { say: 'Go down.', scroll: 300 }, { say: 'The test page.', open: '/test', page: { width: 900 } }, { say: 'Bye.', scene: 'outro' }],
+    }
+    const heard = speak('Hello there. The exam page. Go down. The test page. Bye.')
+    const plan = planOf(script, heard, 30)
+    expect(plan.shots.map((s) => s.page ?? s.scene)).toEqual(['hook', { open: '/exam' }, { open: '/test', width: 900 }, 'outro'])
+    expect(plan.actions.map((a) => a.ring ?? a.scroll)).toEqual(['h1', 300])
+    script.beats[2] = { say: 'Go down.', run: true }
+    expect(() => planOf(script, heard, 30)).toThrow(/cannot be done on this page/)
+  })
+
+  it('is short enough for a minute, in every video', () => {
+    for (const script of [loops, agentLoop, tour] as VideoScript[]) {
       expect(narrationOf(script).length).toBeLessThan(900)
       expect(narrationOf(script)).not.toMatch(/[—–{}|]/)
     }

@@ -10,6 +10,7 @@ npm run video -- loops wide --stills 9,14  only pictures of these moments, in ou
 npm run video -- loops say                 print the narration, to give to the voice
 npm run video -- loops words <file.json>   keep the words of a transcript as narration.json
 npm run video -- loops page                write the files for the lesson page from the wide cut
+npm run video -- tour                      the tour of the whole site (see below)
 ```
 
 It needs ffmpeg and Playwright's Chromium. A cut takes two to three minutes. The finished files are in `out/` (not committed).
@@ -31,5 +32,11 @@ It needs ffmpeg and Playwright's Chromium. A cut takes two to three minutes. The
 ## How it works
 
 `script.ts` matches the script to the transcript and gives every caption and action its time. `make.ts` starts the app, opens `stage.html` in Chromium and asks it for one picture per frame; `stage.ts` holds the real lesson in a frame, moves the camera over it and draws the pointer, the marks, the cards and the captions. Time stands still between two frames, so a slow computer makes the same video as a fast one. `mix.ts` adds the sounds, puts music under the voice and brings the whole to -15 LUFS.
+
+## The tour
+
+`tour` shows the whole site in a minute: one short shot for each page. It has `sample: true`, so somebody made up is signed in: `sample.ts` starts the real API on a database in memory and fills it with a course, six students, their submissions and a certificate for "Your Name". A beat with `open` shows another page from there on, in a frame of its own (`pages.ts`); on it a script can `ring` or `mark` something, `press`, `point`, `type`, `scroll` and `zoom`.
+
+The narration says counts as "more than", so that it stays true when lessons are added, and it does not say what costs nothing. Its files are not put in `public/videos` by themselves: `npm run video -- tour page` writes them when a page is to show it.
 
 The sounds and the music in `public/video-sounds/` are the ones of Cell by Cell.

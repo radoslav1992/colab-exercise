@@ -8,7 +8,8 @@
  * a step runs. The page's own animations are paused and set to the video's time too.
  */
 import type { EditorView } from '@codemirror/view'
-import { FADE, type Action, type Plan, type Scene } from './script.ts'
+import { Page } from './pages.ts'
+import { FADE, type Action, type Plan, type Scene, type Shot } from './script.ts'
 
 export interface Cue {
   sound: string
@@ -50,6 +51,8 @@ const sound = (name: string, at: number, gain: number, most: number, peak = fals
 const app = $<HTMLIFrameElement>('app')
 const map = $<HTMLIFrameElement>('map')
 const doc = () => app.contentDocument!
+/** The other pages, by the shot that shows them. */
+const pages = new Map<Shot, Page>()
 const real = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 async function until(what: string, ready: () => unknown, ms = 90_000): Promise<void> {
@@ -156,7 +159,7 @@ const place = (box: Box | DOMRect, view: View): Box => {
 /** What the camera shows for a `look`, as a rectangle of the page. */
 function subject(look: NonNullable<Action['look']>): { box: Box; most: number; top?: boolean } {
   const rect = (el: Element): Box => ({ x: el.getBoundingClientRect().left, y: el.getBoundingClientRect().top, w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height })
-  if (look === 'page') return { box: { x: 0, y: 0, w: app.clientWidth, h: tall ? 700 : 573 }, most: 9, top: true }
+  if (look === 'page') return { box: { x: 0, y: 0, w: app.clientWidth, h: tall ? 545 : 573 }, most: 9, top: true }
   if (look === 'end') return { box: rect(doc().querySelector('.lesson-end')!), most: tall ? 2.1 : 2 }
   if (look === 'text') return { box: rect(doc().querySelector(`.step[data-step="${shown}"]`)!), most: 2 }
   const cell = look === 'setup' ? doc().querySelector('.lesson-setup')! : cellOf(shown)
@@ -311,7 +314,10 @@ async function direct(t: number): Promise<void> {
     // How long it has: until the next thing that needs the lesson to stand still.
     const ends = plan.actions.slice(next + 1).find((a) => a.at > action.at)?.at ?? plan.shots.find((s) => s.start > action.at)?.start ?? plan.seconds
     next++
-    running = perform({ ...action, at: Math.max(action.at, t - 1 / 30) }, ends)
+    const due = { ...action, at: Math.max(action.at, t - 1 / 30) }
+    const shot = plan.shots.find((s) => s.start <= action.at + 0.25 && s.end > action.at + 0.25)
+    const page = shot && pages.get(shot)
+    running = page ? page.perform(due, ends) : perform(due, ends)
     resume = 0
   }
 }
@@ -322,7 +328,8 @@ async function direct(t: number): Promise<void> {
 const born = new WeakMap<Animation, number>()
 function animate(t: number): boolean {
   let moving = false
-  for (const page of [app.contentDocument, map.contentDocument]) {
+  const seen = [...pages].filter(([shot]) => t >= shot.start - 0.05 && t < shot.end + FADE).map(([, page]) => page.document)
+  for (const page of [app.contentDocument, map.contentDocument, ...seen]) {
     for (const animation of page?.getAnimations() ?? []) {
       if (!born.has(animation)) {
         born.set(animation, t)
@@ -431,6 +438,24 @@ function drawLesson(t: number): void {
   $('ring').style.transform = `translate(${at.x}px, ${at.y}px) scale(${0.35 + ring})`
 }
 
+/** Pages come in from the side, one over the other, like the leaves of a notebook. */
+function drawPages(t: number): void {
+  for (const [shot, page] of pages) {
+    const on = t >= shot.start && t < shot.end + FADE
+    page.node.style.visibility = on ? 'visible' : 'hidden'
+    if (!on) continue
+    const k = inOut(part(t, shot.start, FADE))
+    page.node.style.transform = k < 1 ? `translateX(${(1 - k) * 100}%)` : 'none'
+    const hand = page.draw(t)
+    if (t >= shot.end) continue
+    $('pointer').style.opacity = hand ? String(k) : '0'
+    $('ring').style.opacity = hand && hand.ring > 0 && hand.ring < 1 ? String(0.9 * (1 - hand.ring)) : '0'
+    if (!hand) continue
+    $('pointer').style.transform = `translate(${hand.x - 12}px, ${hand.y - 7}px) scale(${hand.press})`
+    $('ring').style.transform = `translate(${hand.x}px, ${hand.y}px) scale(${0.35 + hand.ring})`
+  }
+}
+
 let mapReady = false
 async function drawCourse(t: number): Promise<void> {
   const shot = plan.shots.find((s) => s.scene === 'course')
@@ -466,14 +491,17 @@ async function frame(t: number): Promise<{ changed: boolean; notes: string[] }> 
     const node = $(scene)
     node.style.visibility = opacity > 0 ? 'visible' : 'hidden'
     node.style.opacity = String(opacity)
+    // The scene that came last lies on top.
+    node.style.zIndex = String(Math.max(0, ...plan.shots.map((s, i) => (s.scene === scene && t >= s.start ? i + 1 : 0))))
   }
   drawCards(t)
   drawLesson(t)
+  drawPages(t)
   drawCaption(t)
   const cardOn = plan.shots.some((s) => ['hook', 'title'].includes(s.scene) && t >= s.start && t < s.end)
   $('corner').style.opacity = cardOn ? '1' : '0'
   const caret = Math.floor(t * 5)
-  const state = [...document.querySelectorAll<HTMLElement>('#stage *')].map((n) => n.getAttribute('style') ?? '').join('|') + $('caption').textContent + caret + doc().body.textContent!.length
+  const state = [...document.querySelectorAll<HTMLElement>('#stage *')].map((n) => n.getAttribute('style') ?? '').join('|') + $('caption').textContent + caret + doc().body.textContent!.length + [...pages].map(([shot, page]) => (t >= shot.start && t < shot.end + FADE ? page.document.body.innerHTML.length : 0)).join()
   const changed = moving || state !== last
   last = state
   return { changed, notes: notes.splice(0) }
@@ -494,7 +522,7 @@ function colour(line: string): Node[] {
   return nodes
 }
 
-async function load(given: Plan): Promise<void> {
+async function load(given: Plan, storage: Record<string, string> = {}): Promise<void> {
   plan = given
   tall = innerHeight > innerWidth
   document.documentElement.classList.toggle('tall', tall)
@@ -508,12 +536,14 @@ async function load(given: Plan): Promise<void> {
   $('hook-code').replaceChildren(...plan.hook.code.split('\n').map((text) => line(text, colour(text || ' '))))
   $('hook-note').textContent = plan.hook.note ?? ''
   $('title-text').textContent = plan.title
-  $('bar-title').textContent = `${plan.title.toLowerCase()} in 60 seconds`
+  $('bar-title').textContent = plan.corner
+  if (plan.ending) $('outro-hand').textContent = plan.ending
 
   // The lesson, on a page so tall that nothing in it has to scroll: the camera moves instead.
   const css = tall ? { w: plan.phone, h: 9000 } : { w: 1280, h: 4200 }
   for (const [node, height] of [[app, css.h], [map, tall ? 7000 : 4200]] as const) Object.assign(node.style, { width: `${node === map && tall ? 540 : css.w}px`, height: `${height}px` })
   localStorage.clear()
+  for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value)
   app.src = `/lesson/${plan.lesson}`
   await until('the lesson', () => app.contentDocument?.querySelector('.work-cell.is-current .cm-content'))
   const view = app.contentWindow as Window & typeof globalThis
@@ -528,6 +558,14 @@ async function load(given: Plan): Promise<void> {
   await Promise.all([document.fonts.ready, doc().fonts.ready])
   await Promise.all(['600 78px Caveat', '640 100px Fraunces', '500 40px "JetBrains Mono Variable"', '700 50px "Inter Variable"'].map((font) => document.fonts.load(font)))
   for (const step of plan.before) await skip(step)
+  for (const [i, shot] of plan.shots.entries()) {
+    if (!shot.page) continue
+    const page = new Page(shot.page, tall, sound)
+    pages.set(shot, page)
+    page.node.style.zIndex = String(i + 1)
+    $('course').after(page.node)
+    await page.open()
+  }
   shown = currentStep()
   camera = { from: { x: 0, y: 0, s: 1 }, to: { x: 0, y: 0, s: 1 }, at: 0, long: 0 }
   const first = plan.actions[0]?.look ?? 'cell'
@@ -536,7 +574,7 @@ async function load(given: Plan): Promise<void> {
   framedStep = shown
 
   // Sounds of the cards and of the cuts.
-  plan.shots.forEach((shot, i) => i > 0 && sound('whoosh1', shot.start + FADE / 2, 0.26, 3, true))
+  plan.shots.forEach((shot, i) => i > 0 && (shot.page && plan.shots[i - 1].page ? sound('whoosh4', shot.start + FADE / 2, 0.2, 3, true) : sound('whoosh1', shot.start + FADE / 2, 0.26, 3, true)))
   const lines = plan.hook.code.split('\n').length
   const until55 = (plan.shots[0].end - plan.voice[0]) * 0.55
   for (let i = 0; i < lines; i++) sound(`key${1 + (i % 4)}`, plan.voice[0] + 0.2 + (until55 * i) / lines, 0.11, 0.22)
@@ -549,7 +587,7 @@ async function load(given: Plan): Promise<void> {
 }
 
 export interface Stage {
-  load(plan: Plan): Promise<void>
+  load(plan: Plan, storage?: Record<string, string>): Promise<void>
   frame(t: number): Promise<{ changed: boolean; notes: string[] }>
   cues(): Cue[]
 }

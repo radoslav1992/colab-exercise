@@ -11,10 +11,10 @@ import { phrasesOf, type Phrase, type Word } from '../../shared/captions.ts'
 
 export { phrasesOf, type Phrase, type Word }
 
-/** What is on the screen: the opening question, the title, the lesson itself, the course page, or the ending. */
-export type Scene = 'hook' | 'title' | 'lesson' | 'course' | 'outro'
+/** What is on the screen: the opening question, the title, the lesson itself, the course page, another page (`open`), or the ending. */
+export type Scene = 'hook' | 'title' | 'lesson' | 'course' | 'page' | 'outro'
 
-/** Something that happens in the lesson. Exactly one of the verbs is set. */
+/** Something that happens in the lesson or on another page. Exactly one of the verbs is set. */
 export interface Action {
   /** Replace the next gap (`...`) of the step being worked on with this code, typed letter by letter. */
   fill?: string
@@ -30,8 +30,39 @@ export interface Action {
   nth?: number
   /** Move the camera: to the whole page, the setup, the code on show, its explanation, or the end of the lesson. */
   look?: 'page' | 'setup' | 'cell' | 'text' | 'end'
+
+  // On another page of the site (a beat with `open`, and the ones after it). `mark` works there too, for any text.
+  // Each takes a CSS selector: the first thing it matches that can be seen.
+  /** Draw around something with a pen. */
+  ring?: string
+  /** Move the pointer to something, without pressing it. */
+  point?: string
+  /** Press a button, or put the cursor in a field. */
+  press?: string
+  /** With `press`: go on when this is on the page. The video stands still until then. */
+  until?: string
+  /** Type into the field that was pressed. */
+  type?: string
+  /** Go down the page by this many of its pixels until the next action; two numbers are for wide and tall. */
+  scroll?: number | [number, number]
+  /** Move the camera close to something. */
+  zoom?: string
+
   /** Start when this word of the sentence is spoken. Left out, it starts with the sentence. */
   on?: string
+}
+
+export interface PageSetup {
+  /** The width of the page in the wide cut, 1160 unless given: a smaller number makes everything larger. */
+  width?: number
+  /** The height of the page. For one that fills the window whatever its height. */
+  height?: number
+  /** A notebook to open on the playground first. */
+  notebook?: { name: string; content: unknown }
+}
+
+export interface PageShot extends PageSetup {
+  open: string
 }
 
 export interface Beat extends Action {
@@ -41,6 +72,10 @@ export interface Beat extends Action {
    */
   say: string
   scene?: Scene
+  /** Show another page of the site from here on. `{name}` in the address is an id of the sample site (sample.ts). */
+  open?: string
+  /** With `open`, how the page is set up. */
+  page?: PageSetup
   /** More than one action in one sentence. */
   do?: Action[]
 }
@@ -58,6 +93,11 @@ export interface VideoScript {
   before?: string[]
   /** The width of the page in the vertical cut. Give it more than the usual 540 when the code has long lines. */
   phone?: number
+  /** The video is about the site, not about its lesson: somebody made up is signed in (sample.ts), with a course and a certificate. */
+  sample?: true
+  /** The words in the corner of the vertical cut, and the handwriting on the last card, if not the usual ones. */
+  corner?: string
+  ending?: string
   beats: Beat[]
 }
 
@@ -135,6 +175,8 @@ export interface Shot {
   scene: Scene
   start: number
   end: number
+  /** For the scene "page": which one. */
+  page?: PageShot
 }
 
 export interface Plan {
@@ -143,6 +185,8 @@ export interface Plan {
   hook: VideoScript['hook']
   before: string[]
   phone: number
+  corner: string
+  ending?: string
   seconds: number
   shots: Shot[]
   actions: TimedAction[]
@@ -161,7 +205,9 @@ export const FADE = 0.35
 const TAIL = 1.9
 
 const round = (n: number) => Math.round(n * 1000) / 1000
-const VERBS = ['fill', 'run', 'skip', 'mark', 'look'] as const
+const IN_LESSON = ['fill', 'run', 'skip', 'mark', 'look'] as const
+const ON_PAGE = ['mark', 'ring', 'point', 'press', 'type', 'scroll', 'zoom'] as const
+const VERBS = [...new Set([...IN_LESSON, ...ON_PAGE])]
 
 /** When everything happens. `most` is the number of letters that fit in a caption. */
 export function planOf(script: VideoScript, heard: Word[], most: number): Plan {
@@ -181,16 +227,17 @@ export function planOf(script: VideoScript, heard: Word[], most: number): Plan {
   let scene: Scene = 'hook'
   for (const { beat, words } of lines) {
     if (words.length === 0) throw new Error(`A beat has no words: "${beat.say}"`)
-    scene = beat.scene ?? scene
+    scene = beat.open ? 'page' : (beat.scene ?? scene)
     const start = shots.length === 0 ? 0 : round(words[0].start - 0.3)
-    if (shots.at(-1)?.scene !== scene) {
+    if (shots.at(-1)?.scene !== scene || beat.open) {
       if (shots.length > 0) shots.at(-1)!.end = start
-      shots.push({ scene, start, end: start })
+      shots.push({ scene, start, end: start, ...(beat.open && { page: { open: beat.open, ...beat.page } }) })
     }
-    const { say, scene: _scene, do: more = [], ...first } = beat
+    const { say, scene: _scene, open: _open, page: _page, do: more = [], ...first } = beat
     for (const action of [...(VERBS.some((verb) => first[verb] !== undefined) ? [first] : []), ...more]) {
       if (VERBS.filter((verb) => action[verb] !== undefined).length !== 1) throw new Error(`An action needs exactly one of ${VERBS.join(', ')}: "${say}"`)
-      if (scene !== 'lesson') throw new Error(`Actions belong to the scene "lesson": "${say}"`)
+      if (scene !== 'lesson' && scene !== 'page') throw new Error(`Actions belong to the lesson or to another page: "${say}"`)
+      if (!(scene === 'lesson' ? IN_LESSON : ON_PAGE).some((verb) => action[verb] !== undefined)) throw new Error(`That cannot be done ${scene === 'lesson' ? 'in the lesson' : 'on this page'}: "${say}"`)
       const cue = action.on === undefined ? words[0] : words.find((w) => w.text.toLowerCase().replace(/^\W+|\W+$/g, '') === action.on!.toLowerCase())
       if (!cue) throw new Error(`"${action.on}" is not a word of "${say}"`)
       actions.push({ ...action, at: round(cue.start - 0.1) })
@@ -207,6 +254,8 @@ export function planOf(script: VideoScript, heard: Word[], most: number): Plan {
     hook: script.hook,
     before: script.before ?? [],
     phone: script.phone ?? 540,
+    corner: script.corner ?? `${script.title.toLowerCase()} in 60 seconds`,
+    ending: script.ending,
     seconds,
     shots,
     actions,

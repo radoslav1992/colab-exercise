@@ -10,12 +10,13 @@
  *   npm run video -- loops page                write the files for the lesson page from the finished wide cut
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { join, resolve } from 'node:path'
 import { createServer } from 'vite'
 import { loadPlaywright } from '../../tests/e2e/helpers.mjs'
 import { effects, ffmpeg, mix } from './mix.ts'
+import { startSample } from './sample.ts'
 import { LEAD, narrationOf, planOf, tokensOf, type Plan, type VideoScript, type Word } from './script.ts'
 
 const HERE = import.meta.dirname
@@ -58,17 +59,22 @@ async function film(cut: Cut): Promise<void> {
   mkdirSync(work, { recursive: true })
   mkdirSync(join(HERE, 'out', 'stills'), { recursive: true })
 
+  // For a video of the whole site, an account and its courses.
+  const sample = script.sample ? await startSample() : null
+  for (const shot of plan.shots) if (shot.page) shot.page.open = shot.page.open.replace(/\{(\w+)\}/g, (all, id: string) => sample?.names[id] ?? all)
+
   // The app as it is in this folder, with Python and the model stand-ins from node_modules: nothing is fetched from a CDN.
-  const server = await createServer({ root: REPO, mode: 'e2e', logLevel: 'error', server: { port: 0, hmr: false } })
+  const server = await createServer({ root: REPO, mode: 'e2e', logLevel: 'error', server: { port: 0, hmr: false, ...(sample && { proxy: { '/api': { target: sample.server.url, changeOrigin: false } } }) } })
   await server.listen()
   const address = server.resolvedUrls!.local[0]
   const browser = await loadPlaywright().chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
+    if (sample) await page.context().addCookies([{ ...sample.cookie, domain: new URL(address).hostname, path: '/api' }])
     page.on('pageerror', (error: Error) => console.warn(`page: ${error.message}`))
     await page.goto(`${address}scripts/video/stage.html`)
     await page.waitForFunction(() => 'stage' in window)
-    await page.evaluate((given: Plan) => window.stage.load(given), plan)
+    await page.evaluate(([given, storage]: [Plan, Record<string, string>]) => window.stage.load(given, storage), [plan, sample?.storage ?? {}] as [Plan, Record<string, string>])
     const lens = await page.context().newCDPSession(page)
     const shoot = async (): Promise<Buffer> => Buffer.from((await lens.send('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true })).data, 'base64')
 
@@ -105,6 +111,7 @@ async function film(cut: Cut): Promise<void> {
   } finally {
     await browser.close()
     await server.close()
+    await sample?.server.close()
   }
 }
 
@@ -113,10 +120,11 @@ function forPage(): void {
   const to = join(REPO, 'public/videos')
   mkdirSync(to, { recursive: true })
   const wide = outFile('wide')
-  ffmpeg(['-i', wide, '-vf', 'scale=1280:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(to, `${script.lesson}.mp4`)])
+  const file = script.sample ? name : script.lesson
+  ffmpeg(['-i', wide, '-vf', 'scale=1280:-2:flags=lanczos', '-c:v', 'libx264', '-preset', 'veryslow', '-crf', '25', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', join(to, `${file}.mp4`)])
   const moment = readFileSync(join(HERE, '.work', `${name}-wide`, 'poster.txt'), 'utf8')
-  ffmpeg(['-ss', moment, '-i', wide, '-frames:v', '1', '-vf', 'scale=960:-2:flags=lanczos', '-q:v', '4', join(to, `${script.lesson}.jpg`)])
-  console.log(`public/videos/${script.lesson}.mp4 and .jpg are written. List the video in src/learn/videos.ts.`)
+  ffmpeg(['-ss', moment, '-i', wide, '-frames:v', '1', '-vf', 'scale=960:-2:flags=lanczos', '-q:v', '4', join(to, `${file}.jpg`)])
+  console.log(`public/videos/${file}.mp4 and .jpg are written.${script.sample ? '' : ' List the video in src/learn/videos.ts.'}`)
 }
 
 if (rest[0] === 'say') console.log(narrationOf(script))
@@ -130,8 +138,9 @@ else if (rest[0] === 'words') {
 } else if (rest[0] === 'page') forPage()
 else {
   const cuts = (Object.keys(CUTS) as Cut[]).filter((cut) => !rest.some((r) => r in CUTS) || rest.includes(cut))
-  if (stills) rmSync(join(HERE, 'out', 'stills'), { recursive: true, force: true })
+  if (stills) for (const cut of cuts) for (const old of globSync(join(HERE, 'out', 'stills', `${name}-${cut}-*.jpg`))) rmSync(old)
   for (const cut of cuts) await film(cut)
-  if (cuts.length === 2 && !draft && !stills) forPage()
+  // A video of the site has no lesson page of its own: `page` writes its files when there is a place for them.
+  if (cuts.length === 2 && !draft && !stills && !script.sample) forPage()
 }
 process.exit(0)
