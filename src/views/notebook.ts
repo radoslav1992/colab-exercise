@@ -61,6 +61,8 @@ export interface NotebookOptions {
   onChanged?(): void
   /** remote: a file from this device replaced the notebook. */
   onFileOpened?(name: string): void
+  /** Offer "Make a video". Always there in the playground; never for a student's work on an assignment. */
+  video?: boolean
   /** What "Download" saves, when it is not the notebook as it is on the page. */
   downloadText?(): string | null
 }
@@ -169,6 +171,7 @@ export class NotebookView implements CellHost, View {
       action('Open', () => this.fileInput.click(), 'button', this.isPlayground ? 'Open a .ipynb file from this device' : 'Replace this notebook with a .ipynb file from this device')
     }
     action('Download', () => this.download(), 'button', 'Save this notebook as a .ipynb file')
+    if (this.isPlayground || this.options.video) action('Make a video', () => void this.makeVideo(), 'button', 'Turn this notebook into a short video with captions')
     if (this.isPlayground) {
       this.resetButton.type = 'button'
       this.resetButton.textContent = 'Reset'
@@ -228,6 +231,15 @@ export class NotebookView implements CellHost, View {
     this.showSave('saved')
     this.showToken()
     if (this.canOpenFiles) this.installDragAndDrop()
+  }
+
+  private async makeVideo(): Promise<void> {
+    try {
+      const { openVideoDialog } = await import('../ui/video.ts')
+      if (!this.destroyed) openVideoDialog(this.notebook, this.docName)
+    } catch {
+      this.notify('The video maker could not be loaded. Check your connection and try again.')
+    }
   }
 
   private installDragAndDrop(): void {

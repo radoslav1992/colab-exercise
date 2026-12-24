@@ -21,6 +21,9 @@ const TYPES: Record<string, string> = {
   '.ttf': 'font/ttf',
   '.ipynb': 'application/json',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg',
 }
 
 export interface HeaderRule {

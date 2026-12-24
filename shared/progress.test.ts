@@ -72,6 +72,28 @@ describe('merging progress', () => {
   })
 })
 
+describe('reviews and daily puzzles', () => {
+  const review = (streak: number, at: number) => ({ streak, due: '2026-12-20', at })
+  const a = { ...EMPTY_PROGRESS, reviews: { 'x/1': review(1, 5), 'x/2': review(0, 9) }, daily: { '2026-12-01': { help: 'none' as const, tries: 2, at: 5 } } }
+  const b = { ...EMPTY_PROGRESS, reviews: { 'x/1': review(0, 7) }, daily: { '2026-12-01': { help: 'answer' as const, tries: 0, at: 4 }, '2026-12-02': { help: 'hint' as const, tries: 1, at: 6 } } }
+
+  it('merge in any order: the newest review and the first solution of a day', () => {
+    const merged = mergeProgress(a, b)
+    expect(merged.reviews).toEqual({ 'x/1': review(0, 7), 'x/2': review(0, 9) })
+    expect(merged.daily).toEqual({ '2026-12-01': b.daily['2026-12-01'], '2026-12-02': b.daily['2026-12-02'] })
+    expect(canonical(mergeProgress(b, a))).toBe(canonical(merged))
+    expect(canonical(mergeProgress(merged, a))).toBe(canonical(merged))
+    expect(canonical(a)).not.toBe(canonical({ ...a, reviews: undefined }))
+  })
+
+  it('are checked like everything else from outside', () => {
+    const clean = sanitizeProgress({ ...a, reviews: { ...a.reviews, 'no-step': review(1, 1), 'x/3': { streak: 99, due: '2026-12-20', at: 1 }, 'x/4': { streak: 1, due: 'soon', at: 1 } }, daily: { ...a.daily, today: a.daily['2026-12-01'], '2026-12-03': { help: 'magic', tries: 1, at: 1 } } })!
+    expect(Object.keys(clean.reviews!)).toEqual(['x/1', 'x/2', 'x/3'])
+    expect(clean.reviews!['x/3'].streak).toBe(5)
+    expect(clean.daily).toEqual(a.daily)
+  })
+})
+
 describe('progress from outside', () => {
   it('keeps what is progress and drops the rest', () => {
     const clean = sanitizeProgress({

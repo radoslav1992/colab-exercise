@@ -1,12 +1,14 @@
 /**
  * Cloudflare Workers entry. Static files are served straight from the assets (wrangler.jsonc sends
- * only /api/* here); /api/* runs the same API as the Node server, backed by D1.
+ * only /api/* and the videos here, see server/ranges.ts); /api/* runs the same API as the Node server, backed by D1.
  */
 import { createApi, type Api, type PublicConfig } from '../server/app.ts'
 import { cloudflareMailer, type EmailBinding } from '../server/cloudflare-mail.ts'
 import { lessonsFromAssets } from '../server/lesson-assets.ts'
+import { isVideo, withRange } from '../server/ranges.ts'
 import type { SqlDb } from '../server/sql.ts'
 import { sweepExpired } from '../server/sweep.ts'
+import { speakerFromSettings } from '../server/video.ts'
 import { assistantFromSettings, tutorFromSettings, type AiBinding } from '../server/tutorModel.ts'
 
 /** The parts of Cloudflare's bindings that are used here. */
@@ -48,6 +50,10 @@ export interface Env {
   ASSISTANT_MODEL?: string
   ASSISTANT_PER_USER?: string
   ASSISTANT_PER_DAY?: string
+  /** A secret: the voice of the videos people make of a notebook (server/video.ts). Without it they have captions and music. */
+  ELEVENLABS_API_KEY?: string
+  ELEVENLABS_VOICE?: string
+  ELEVENLABS_MODEL?: string
 }
 
 const JSON_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
@@ -70,6 +76,7 @@ function apiFor(env: Env, db: SqlDb, secure: boolean): Api {
         tutor: tutorFromSettings(env),
         lessons: lessonsFromAssets(env.ASSETS),
         assistant: assistantFromSettings(env),
+        speak: speakerFromSettings(env),
       }),
     }
     apis.set(secure, entry)
@@ -99,6 +106,12 @@ export default {
       const local = url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
       const api = apiFor(env, env.DB, !local)
       return api.fetch(request, env, ctx as never)
+    }
+    if (isVideo(pathname)) {
+      // The assets are asked for the whole file: they would send it anyway.
+      const headers = new Headers(request.headers)
+      for (const name of ['Range', 'If-Range']) headers.delete(name)
+      return withRange(request, await env.ASSETS.fetch(new Request(request.url, { method: request.method, headers })))
     }
     return env.ASSETS.fetch(request)
   },

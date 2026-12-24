@@ -5,20 +5,25 @@ import {
   achievementStatus,
   claimQuests,
   dailyGoal,
+  dailyStreak,
   dayKey,
   earnedBadges,
   isPerfect,
   lessonXp,
   levelInfo,
+  nextReview,
   questIdsFor,
   questsFor,
   QUEST_XP,
   rankFor,
+  reviewCount,
+  reviewsDue,
   rewardsBetween,
   shiftDay,
   stepXp,
   streakInfo,
   totalXp,
+  unlistedReviews,
   XP,
   xpForLevel,
   type GameCourse,
@@ -170,6 +175,46 @@ describe('daily quests', () => {
       }
     }
     expect([...seen].sort()).toEqual(['flawless', 'lesson', 'tricky', 'two-lessons'])
+  })
+})
+
+describe('review', () => {
+  it('brings a step back later each time it is solved without help, and starts over with help', () => {
+    let item = nextReview(undefined, true, at(DAY))
+    expect(item).toEqual({ streak: 0, due: '2026-12-20', at: at(DAY) })
+    const waits: string[] = []
+    for (let i = 0; i < 5; i++) {
+      item = nextReview(item, false, at(DAY))
+      waits.push(item.due)
+    }
+    expect(waits).toEqual(['2026-12-22', '2026-12-26', '2027-01-04', '2027-01-23', '2027-01-23'])
+    expect(reviewsDue(progress({ reviews: { 'first/a': item } }), '2030-01-01')).toEqual([])
+    expect(nextReview(item, true, at(DAY)).streak).toBe(0)
+  })
+
+  it('lists what is due, the longest overdue first, and once a lesson that was finished with help before the list existed', () => {
+    const item = (due: string) => ({ streak: 1, due, at: 1 })
+    const p = progress({ reviews: { 'first/b': item(DAY), 'first/a': item('2026-12-01'), 'first/c': item('2026-12-20') }, lessons: { first: lesson({ completedAt: 1, hints: 1 }), second: lesson({ completedAt: 1, hints: 2 }), hard: lesson({ completedAt: 1 }) } })
+    expect(reviewsDue(p, DAY)).toEqual(['first/a', 'first/b'])
+    expect(unlistedReviews(p, course)).toEqual(['second'])
+    expect(reviewCount(progress(), DAY)).toBe(0)
+  })
+
+  it('leaves out steps that a lesson no longer has', () => {
+    const now = { lessons: [{ slug: 'first', level: 'Beginner' as const, steps: ['a'] }], tracks: [] }
+    const item = { streak: 0, due: DAY, at: 1 }
+    expect(reviewsDue(progress({ reviews: { 'first/a': item, 'first/gone': item, 'gone/a': item } }), DAY, now)).toEqual(['first/a'])
+  })
+})
+
+describe('the puzzle of the day', () => {
+  it('counts days in a row that were solved without the answer, and pays less for help', () => {
+    const day = (help: 'none' | 'hint' | 'answer') => ({ help, tries: 0, at: 1 })
+    const daily = { '2026-12-19': day('none'), '2026-12-18': day('hint'), '2026-12-17': day('answer'), '2026-12-16': day('none') }
+    expect(dailyStreak(daily, '2026-12-19')).toBe(2)
+    expect(dailyStreak(daily, '2026-12-20')).toBe(2)
+    expect(dailyStreak(daily, '2026-12-21')).toBe(0)
+    expect(totalXp(progress({ daily }))).toBe(2 * XP.daily + XP.dailyWithHint)
   })
 })
 

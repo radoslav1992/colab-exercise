@@ -1545,6 +1545,182 @@ mark.placeholder {
   gap: 8px;
 }
 
+/* "Make a video" of a notebook: the picture on the left, the cells and their sentences on the right. */
+.video-dialog {
+  width: min(1120px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+}
+
+.video-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.video-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  gap: 26px;
+  margin-top: 6px;
+}
+
+.video-stage {
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+
+.video-frame {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.video-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.video-canvas[data-shape='tall'] {
+  width: auto;
+  height: min(62vh, 560px);
+  aspect-ratio: 9 / 16;
+}
+
+.video-stage progress {
+  margin-top: 8px;
+}
+
+.video-length {
+  margin: 8px 0 12px !important;
+  color: var(--text-2);
+}
+
+.video-buttons,
+.video-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.video-stage .form-status,
+.video-stage .form-error {
+  margin: 10px 0 0;
+}
+
+.video-form h3 {
+  margin: 20px 0 2px;
+  font-size: 1.05rem;
+}
+
+.video-helpers {
+  margin-top: 12px;
+}
+
+.video-shapes {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.video-shapes legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dialog .video-shapes label,
+.dialog .video-check,
+.dialog .video-scenes label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+.dialog .video-form input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.video-scenes {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog .video-scenes li {
+  margin: 0;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--border);
+}
+
+.video-scenes code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-scenes label span {
+  flex: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.video-scenes textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  resize: vertical;
+}
+
+.video-dialog [hidden] {
+  display: none;
+}
+
+.video-dialog .video-helpers[hidden],
+.video-dialog .video-scenes textarea[hidden] {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .video-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .video-stage {
+    position: static;
+  }
+
+  .video-canvas[data-shape='tall'] {
+    height: 46vh;
+  }
+}
+
 .drop-hint {
   position: fixed;
   inset: 12px;
@@ -2850,6 +3026,80 @@ mark.placeholder {
   padding: 16px 22px 24px;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* The lesson in a minute. */
+.lesson-video {
+  margin-bottom: 12px;
+}
+
+.lesson-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: #101a3a;
+}
+
+.lesson-video-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-video-start:hover {
+  border-color: var(--primary);
+}
+
+.lesson-video-picture {
+  position: relative;
+  flex: none;
+  width: 136px;
+}
+
+.lesson-video-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.lesson-video-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+}
+
+.lesson-video-play .icon {
+  display: block;
+  box-sizing: content-box;
+  width: 12px;
+  height: 12px;
+  padding: 7px;
+  border-radius: 50%;
+  background: #2450c4;
+  color: #fff;
+}
+
+.lesson-video-text {
+  display: grid;
+  gap: 2px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+
+.lesson-video-text strong {
+  color: var(--text);
+  font-size: 15px;
 }
 
 /* "What you'll learn" and "Already run for you": boxes that fold away. */
@@ -4339,4 +4589,847 @@ mark.placeholder {
 
 .page-section.invitation .form-buttons {
   margin-top: 12px;
+}
+
+/* --- Practice: the puzzle of the day, review, the skills test, the exams, certificates, errors ------- */
+
+/* One piece of work instead of a lesson's steps: no cell numbers. */
+.bench .work-cell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bench .work-scroll {
+  padding-left: 16px;
+}
+
+.bench .step-editor .cm-content {
+  min-height: 150px;
+}
+
+.bench-text {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bench-text > * {
+  flex: none;
+}
+
+.bench-text .step-text {
+  padding: 0;
+}
+
+.bench-text .step-text > :first-child {
+  margin-top: 0;
+}
+
+.bench .lesson-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bench .lesson-foot .lesson-save-note {
+  margin: 0;
+}
+
+.bench .lesson-foot .button {
+  flex: none;
+}
+
+.step-feedback.is-error {
+  color: var(--text);
+}
+
+.step-feedback.is-error strong {
+  color: var(--danger);
+}
+
+.task-example {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.task-example pre,
+.puzzle-example,
+.error-codes pre,
+.error-message {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: 13px/1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bench-lesson,
+.share-said {
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 13.5px;
+}
+
+.share-said:empty {
+  display: none;
+}
+
+.view-switch {
+  display: contents;
+}
+
+/* How far through a paper: a tick of the pen for each task. */
+.paper-dots {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper-dots li {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+
+.paper-dots li.is-done {
+  background: var(--primary);
+}
+
+.paper-dots li.is-now {
+  background: var(--hl);
+  box-shadow: inset 0 0 0 1px var(--hl-edge);
+}
+
+.exam-clock {
+  order: 3;
+  margin: 0 10px 0 0;
+  color: var(--text);
+  font: 650 15px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-clock.is-short {
+  color: var(--danger);
+}
+
+/* This week's puzzles on squared paper. */
+.puzzle-week {
+  display: grid;
+  grid-template-columns: repeat(7, 34px);
+  gap: 0;
+  width: max-content;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.puzzle-week li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.puzzle-week small {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.puzzle-week li > span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 34px;
+  margin-right: -1px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.puzzle-week li.is-future > span {
+  background: transparent;
+  border-color: var(--border);
+}
+
+.puzzle-week li.is-today > span {
+  position: relative;
+  background: var(--hl-soft);
+  border-color: var(--hl-edge);
+}
+
+.puzzle-week li.is-today small {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.puzzle-week .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--ok-solid);
+}
+
+/* Under "Today" on the course page. */
+.practice-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.practice-link {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.practice-link + .practice-link {
+  border-left: 1px solid var(--border);
+}
+
+.practice-link:hover {
+  background: var(--primary-softer);
+}
+
+.practice-link:focus-visible {
+  outline-offset: -3px;
+}
+
+.practice-link > .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--primary);
+}
+
+.practice-link.is-done > .icon {
+  color: var(--ok-solid);
+}
+
+.practice-link strong,
+.practice-link small {
+  display: block;
+}
+
+.practice-link strong {
+  font-size: 14px;
+}
+
+.practice-link small {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.practice-link.is-due small {
+  color: var(--hint);
+  font-weight: 600;
+}
+
+/* The practice page. */
+.practice-page h2 {
+  margin-top: 34px;
+}
+
+.practice-today {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 26px;
+}
+
+.practice-today .button {
+  align-self: flex-start;
+}
+
+.puzzle-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 24px;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: linear-gradient(var(--paper-line) 1px, transparent 1px) 0 0 / 17px 17px, linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) 0 0 / 17px 17px, var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.puzzle-card .hand-note {
+  margin: 0;
+  color: var(--primary);
+  font: 600 1.45rem/1 var(--hand);
+}
+
+.puzzle-card h2 {
+  margin: 4px 0 8px;
+  font-size: 1.6rem;
+}
+
+.puzzle-example {
+  margin: 14px 0 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.puzzle-card-week {
+  align-self: end;
+}
+
+.puzzle-card-week p {
+  max-width: 240px;
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+.review-card h2 {
+  margin: 0;
+}
+
+.review-card p {
+  margin: 6px 0 16px;
+  color: var(--text-2);
+  font-size: 14.5px;
+}
+
+.review-card .review-count {
+  margin: 10px 0 0;
+  color: var(--text);
+}
+
+.review-count strong {
+  margin-right: 3px;
+  font: 600 2.1rem/1 var(--serif);
+}
+
+.exam-list,
+.certificate-list,
+.outcomes {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.exam-row:last-child {
+  border-bottom: 1px solid var(--border);
+}
+
+.page .exam-row h2,
+.page .exam-row h3 {
+  margin: 0;
+  font: 650 1.05rem/1.3 var(--sans);
+}
+
+.exam-row p {
+  max-width: 62ch;
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font-size: 14.5px;
+}
+
+.exam-row .exam-last {
+  color: var(--text-3);
+  font-size: 13.5px;
+}
+
+.exam-row-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.page .exam-account {
+  margin: 18px 0 22px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--primary);
+  background: var(--primary-softer);
+}
+
+.plain-list {
+  max-width: 70ch;
+  margin: 12px 0 20px;
+  padding-left: 20px;
+  color: var(--text-2);
+}
+
+.plain-list li {
+  margin: 6px 0;
+}
+
+.plain-link {
+  margin-left: 6px;
+  font-size: 14px;
+}
+
+.exam-page > .form-buttons,
+.test-page > .form-buttons,
+.review-page > .form-buttons {
+  margin-top: 18px;
+}
+
+.exam-page h2,
+.test-page h2 {
+  margin-top: 32px;
+}
+
+.exam-page .exam-row h2 {
+  margin-top: 0;
+}
+
+.result-note {
+  margin: 0 0 4px;
+  color: var(--primary);
+  font: 600 1.6rem/1 var(--hand);
+}
+
+.outcomes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14.5px;
+}
+
+.outcomes li > span:last-child {
+  color: var(--text-3);
+}
+
+.outcome-mark {
+  align-self: center;
+  color: var(--pen-red);
+}
+
+.outcomes .is-right .outcome-mark {
+  color: var(--ok-solid);
+}
+
+.certificate-make {
+  margin: 22px 0 0;
+  padding: 4px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.certificate-make h2 {
+  margin-top: 16px;
+}
+
+.certificate-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.certificate-form .field {
+  flex: 1 1 240px;
+  max-width: 340px;
+  margin: 0;
+}
+
+.certificate-form .form-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.certificate-form .form-error:empty {
+  display: none;
+}
+
+.certificate-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.certificate-list .icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--primary);
+}
+
+.certificate-list small {
+  display: block;
+  color: var(--text-3);
+}
+
+.certificate-ready {
+  margin-top: 10px;
+}
+
+.complete-certificate {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+/* A sheet of squared paper with a drawn frame. */
+.certificate {
+  position: relative;
+  margin: 8px 0 24px;
+  padding: 56px 40px 40px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(var(--paper-line) 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) 0 0 / 20px 20px, var(--surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.certificate::before {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border: 2px solid var(--primary);
+  border-radius: 120px 10px 90px 8px / 8px 60px 10px 80px;
+  pointer-events: none;
+}
+
+.certificate p {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.certificate-site {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 26px;
+  font: 600 1.15rem/1 var(--serif);
+}
+
+.certificate-site .doodle {
+  width: 30px;
+  height: 30px;
+}
+
+.certificate p.certificate-site {
+  margin-bottom: 28px;
+  color: var(--text);
+}
+
+.certificate p.certificate-name {
+  margin: 10px 0 14px;
+  color: var(--primary);
+  font: 700 clamp(2.4rem, 7vw, 3.6rem)/1.05 var(--hand);
+  overflow-wrap: anywhere;
+}
+
+.certificate h1 {
+  margin: 6px 0 14px;
+  font-size: clamp(1.6rem, 4.6vw, 2.3rem);
+}
+
+.certificate footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 20px;
+  margin-top: 44px;
+  padding: 14px 12px 4px;
+  border-top: 1px solid var(--border-strong);
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.page .certificate-public {
+  margin-top: 12px;
+  color: var(--text-3);
+  font-size: 13.5px;
+}
+
+/* Python errors explained. */
+.error-search {
+  max-width: 560px;
+  margin: 20px 0 8px;
+}
+
+.error-search input {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 13.5px;
+}
+
+.error-guide {
+  padding: 26px 0;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 70px;
+}
+
+.error-guide[hidden] {
+  display: none;
+}
+
+.error-guide h2 {
+  margin: 0;
+}
+
+.error-guide p {
+  max-width: 72ch;
+  margin: 8px 0 0;
+}
+
+.error-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.error-codes figure {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.error-codes figcaption {
+  margin-bottom: 4px;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.error-codes .is-good figcaption {
+  color: var(--ok);
+}
+
+.error-codes pre {
+  flex: 1;
+  border-left: 3px solid var(--pen-red);
+  border-radius: 0 8px 8px 0;
+}
+
+.error-codes .is-good pre {
+  border-left-color: var(--ok-solid);
+}
+
+.error-guide p.error-message {
+  max-width: none;
+  background: var(--stderr-bg);
+  color: var(--danger);
+}
+
+/* The tutor in the corner of a page. */
+.ask {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 50;
+}
+
+.ask-open {
+  gap: 7px;
+  border-radius: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.ask-open .icon {
+  color: var(--primary);
+}
+
+.ask-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(560px, calc(100dvh - 90px));
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.ask-panel[hidden] {
+  display: none;
+}
+
+.ask-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ask-head h2 {
+  margin: 0;
+  font: 650 15px/1.3 var(--sans);
+}
+
+.ask-log {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+
+.ask-question {
+  width: fit-content;
+  max-width: 88%;
+  margin: 12px 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--primary-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ask-reply {
+  margin: 12px 0;
+}
+
+.ask-reply.is-error {
+  color: var(--danger);
+}
+
+.ask-reply .markdown > :first-child {
+  margin-top: 0;
+}
+
+.ask-pages {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-pages li {
+  margin-top: 5px;
+}
+
+.ask-note {
+  margin: 0;
+  padding: 10px 16px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.ask-note .link-button {
+  font-size: inherit;
+}
+
+.ask-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.ask-form textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px/1.4 var(--sans);
+}
+
+/* What was just earned appears above the tutor's button. */
+.ask:not([hidden]) + .toasts {
+  bottom: 70px;
+}
+
+@media (max-width: 760px) {
+  .practice-strip,
+  .practice-today,
+  .puzzle-card,
+  .error-codes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .practice-link + .practice-link {
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+  .exam-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .certificate {
+    padding: 48px 26px 30px;
+  }
+
+  .certificate footer {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .ask {
+    right: 12px;
+    bottom: 12px;
+  }
+
+  /* Only the bubble: words would cover the page. */
+  .ask-open {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+
+  .ask-open span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  .site-banner,
+  .toasts,
+  .ask,
+  .skip-link,
+  .no-print {
+    display: none !important;
+  }
+
+  .certificate {
+    box-shadow: none;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

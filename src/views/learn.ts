@@ -17,6 +17,7 @@ import { el } from '../ui/dom.ts'
 import { doodle } from '../ui/doodle.ts'
 import { bar, ring, todayPanel } from '../ui/game.ts'
 import { icon } from '../ui/icons.ts'
+import { practiceStrip } from '../ui/practice.ts'
 import type { View } from './notebook.ts'
 
 type LessonState = 'done' | 'started' | 'new'
@@ -128,7 +129,7 @@ export class LearnView implements View {
       intro.append(el('p', { class: 'learn-teachers' }, ['Teaching a class? ', teachers, ': set notebooks as assignments, build them with the assistant, and see and grade what your students hand in.']))
     }
     this.heroEl.replaceChildren(intro, summary)
-    this.todayEl.replaceChildren(todayPanel(getProgress()))
+    this.todayEl.replaceChildren(todayPanel(getProgress()), practiceStrip(getProgress()))
 
     for (const [i, choice] of this.levelButtons.entries()) {
       const on = LEVELS[i] === this.level

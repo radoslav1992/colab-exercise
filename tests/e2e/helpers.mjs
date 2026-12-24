@@ -168,3 +168,11 @@ export async function download(page) {
 export async function waitSaved(page) {
   await page.waitForFunction(() => document.querySelector('.save-state')?.dataset.save === 'saved')
 }
+
+/**
+ * What Chromium of late reports when the sanitizer reads HTML with an event
+ * handler in it: the policy is checked while the text is parsed, in a document that is on no page.
+ * Nothing ran, and the sanitizer drops the handler. That no handler reaches a page is tested where
+ * a hostile notebook is opened (engine.mjs).
+ */
+export const PARSED_HANDLER = /Executing inline event handler violates the following Content Security Policy/

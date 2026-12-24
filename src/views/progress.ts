@@ -119,7 +119,7 @@ export class ProgressView implements View {
       stats,
       section(`The last ${WEEKS} weeks`, 'A square for each day; the darker, the more steps you solved. A step passed with the shown answer is not counted here.', [this.calendar()], 'activity'),
       section('Badges', `${earnedCount} of ${BADGE_COUNT} earned.`, [badges]),
-      section('Tracks', '', [tracks]),
+      section('Tracks', '', [tracks, el('p', { class: 'form-buttons' }, [link({ view: 'certificates' }, 'Certificates', 'button')])]),
       this.saveNote(),
     )
   }

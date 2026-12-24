@@ -28,6 +28,14 @@ describe('addresses of the views', () => {
     { view: 'playground', sample: '03-llm-tokens-and-sampling' },
     { view: 'learn' },
     { view: 'progress' },
+    { view: 'practice' },
+    { view: 'daily' },
+    { view: 'review' },
+    { view: 'test' },
+    { view: 'exam' },
+    { view: 'errors' },
+    { view: 'certificates' },
+    { view: 'certificate', id: ID },
     ...LESSON_ORDER.map((slug): Route => ({ view: 'lesson', slug })),
     { view: 'courses' },
     { view: 'course', id: ID },
@@ -286,9 +294,9 @@ describe('the Worker', () => {
 describe('wrangler.jsonc', () => {
   const config = parseJsonc(readFileSync('wrangler.jsonc', 'utf8')) as Record<string, any>
 
-  it('runs the Worker for the API only and serves pages as files, with a real 404', () => {
+  it('runs the Worker for the API and the videos only and serves pages as files, with a real 404', () => {
     expect(config.main).toBe('worker/index.ts')
-    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', not_found_handling: '404-page', run_worker_first: ['/api/*'] })
+    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', not_found_handling: '404-page', run_worker_first: ['/api/*', '/videos/*'] })
   })
 
   it('binds the database with its migrations, and a daily cron', () => {
@@ -343,7 +351,8 @@ describe('the privacy text', () => {
       'Signing out removes the session, the copies of your course notebooks and your progress in the lessons from this browser.',
       'no teacher and no other student sees it',
       'Your progress in the lessons is kept until you delete your account.',
-      'your sessions, your progress in the lessons, your membership',
+      'Your exams and your certificates are kept until you delete your account.',
+      'your sessions, your progress in the lessons, your exams and certificates, your membership',
       `limited to ${PROGRESS_LIMITS.bytes / 1000} kB`,
     ]) {
       expect(text, phrase).toContain(phrase)

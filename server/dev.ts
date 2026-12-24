@@ -13,6 +13,7 @@
  */
 import { startServer } from './server.ts'
 import { assistantFromSettings, tutorFromSettings } from './tutorModel.ts'
+import { speakerFromSettings } from './video.ts'
 
 const env = process.env
 const withSite = process.argv.includes('--site')
@@ -25,6 +26,7 @@ const server = await startServer({
   controllerContact: env.CONTROLLER_CONTACT,
   tutor: tutorFromSettings(env),
   assistant: assistantFromSettings(env),
+  speak: speakerFromSettings(env),
   sendEmail: env.NO_EMAIL ? undefined : async (m) => console.log(`\n[email to ${m.to}] ${m.subject}\n\n${m.text}\n`),
 })
 console.log(`Mind to Code ${withSite ? 'site and API' : 'API'} on ${server.url} (database: ${env.DATABASE_PATH ?? './.data/notebook-lab.db'})`)

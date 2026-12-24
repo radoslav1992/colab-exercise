@@ -49,7 +49,7 @@ const totals = (db: DatabaseSync) =>
 
 describe('migrations', () => {
   it('are numbered files in order, as wrangler expects', () => {
-    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
+    expect(files.map((m) => m.name)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql', '0005_exams_and_certificates.sql'])
   })
 
   it('use only statements that are valid on their own and can run more than once', () => {
@@ -68,11 +68,12 @@ describe('migrations', () => {
     for (let round = 0; round < 2; round++) {
       for (const m of files) for (const stmt of statements(m.sql)) db.exec(`${stmt};`)
     }
-    expect(names(db, 'table')).toEqual(['assignments', 'courses', 'enrollments', 'invitations', 'lesson_progress', 'password_resets', 'rate_limits', 'sessions', 'submissions', 'users', 'work'])
+    expect(names(db, 'table')).toEqual(['assignments', 'certificates', 'courses', 'enrollments', 'exam_attempts', 'invitations', 'lesson_progress', 'password_resets', 'rate_limits', 'sessions', 'submissions', 'users', 'work'])
     expect(names(db, 'index')).toEqual([
       'assignments_by_course',
       'courses_by_owner',
       'enrollments_by_user',
+      'exam_attempts_by_user',
       'invitations_by_email',
       'password_resets_by_expiry',
       'password_resets_by_user',
@@ -88,9 +89,9 @@ describe('migrations', () => {
 
   it('are recorded the way `wrangler d1 migrations apply` records them', () => {
     const db = new DatabaseSync(':memory:')
-    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
+    expect(migrate(db).applied).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql', '0005_exams_and_certificates.sql'])
     expect(migrate(db).applied).toEqual([])
-    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql'])
+    expect(appliedMigrations(db)).toEqual(['0001_init.sql', '0002_lesson_progress.sql', '0004_invitations.sql', '0005_exams_and_certificates.sql'])
   })
 
   it('keep the notebook last in its table, so that lists do not read it', () => {

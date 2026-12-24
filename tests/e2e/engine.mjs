@@ -15,6 +15,7 @@ import {
   runCell,
   waitIdle,
   waitSaved,
+  PARSED_HANDLER,
 } from './helpers.mjs'
 
 /** NumPy cannot be downloaded where these tests usually run; that request is expected to fail. */
@@ -542,7 +543,7 @@ export function register(suite, env) {
     assert(found.linkTargets.every((value) => value === '_blank|noopener noreferrer nofollow'), 'links open in a new tab without a referrer')
     assertIncludes(await outputText(page, 1), '<script>window.__xss="stream"</script>', 'text outputs are shown as text')
     // The Content-Security-Policy would also have blocked inline scripts: nothing was even attempted.
-    assertEqual(problems.filter((line) => /Content Security Policy/i.test(line) && /script/i.test(line)), [], 'no script reached the policy')
+    assertEqual(problems.filter((line) => /Content Security Policy/i.test(line) && /script/i.test(line) && !PARSED_HANDLER.test(line)), [], 'no script reached the policy')
     await context.close()
   })
 

@@ -7,12 +7,12 @@
  * chose, and which quests they completed (quests award XP, so they must not change afterwards).
  * The streak, the level and the badges are never stored: they follow from those.
  */
-import { DEFAULT_GOAL, type CourseProgress, type LessonProgress } from '../../shared/progress.ts'
+import { DEFAULT_GOAL, REVIEW_DAYS, type CourseProgress, type DailyResult, type LessonProgress, type ReviewItem } from '../../shared/progress.ts'
 
 // --- The course, as far as the game needs it ---------------------------------------------------------
 
 export interface GameCourse {
-  lessons: Array<{ slug: string; level: string }>
+  lessons: Array<{ slug: string; level: string; steps?: string[] }>
   tracks: Array<{ id: string; lessons: string[] }>
 }
 
@@ -39,6 +39,9 @@ export const XP = {
   /** Finishing a lesson for the first time, and the extra for doing so without any help. */
   lesson: 40,
   flawless: 20,
+  /** The puzzle of the day, solved without help and after a hint. */
+  daily: 20,
+  dailyWithHint: 10,
 } as const
 
 export const QUEST_XP: Record<string, number> = {
@@ -76,8 +79,11 @@ export function lessonXp(lesson: LessonProgress): number {
   return lesson.steps.length * XP.step + (lesson.completedAt ? XP.lesson + (isPerfect(lesson) ? XP.flawless : 0) : 0)
 }
 
+export const dailyXp = (help: Help): number => (help === 'none' ? XP.daily : help === 'hint' ? XP.dailyWithHint : 0)
+
 export function totalXp(p: CourseProgress): number {
   let xp = 0
+  for (const result of Object.values(p.daily ?? {})) xp += dailyXp(result.help)
   for (const lesson of Object.values(p.lessons)) xp += lessonXp(lesson)
   for (const ids of Object.values(p.quests ?? {})) for (const id of ids) xp += QUEST_XP[id] ?? 0
   return xp
@@ -196,6 +202,57 @@ export function streakInfo(p: CourseProgress, today = dayKey()): StreakInfo {
   return { current, best, safe, atRisk: current > 0 && !safe }
 }
 
+// --- Review: steps that needed help come back ----------------------------------------------------------
+
+export const reviewKey = (slug: string, stepId: string): string => `${slug}/${stepId}`
+
+/** Still coming back: not yet solved without help as often in a row as REVIEW_DAYS has entries. */
+export const reviewOpen = (item: ReviewItem): boolean => item.streak < REVIEW_DAYS.length
+
+/** A step's record after a review, or when it is first put on the list (`helped`: a hint or the answer was used). */
+export function nextReview(before: ReviewItem | undefined, helped: boolean, now = Date.now()): ReviewItem {
+  const streak = helped ? 0 : Math.min((before?.streak ?? 0) + 1, REVIEW_DAYS.length)
+  return { streak, due: shiftDay(dayKey(new Date(now)), REVIEW_DAYS[Math.min(streak, REVIEW_DAYS.length - 1)]), at: now }
+}
+
+/** The steps to review today, the longest overdue first, as "<lesson>/<step>". */
+export function reviewsDue(p: CourseProgress, day = dayKey(), course: GameCourse = registered): string[] {
+  const list = p.reviews ?? {}
+  // A step that its lesson no longer has cannot be reviewed.
+  const known = new Map(course.lessons.map((lesson) => [lesson.slug, lesson.steps]))
+  const exists = (key: string) => {
+    const [slug, step] = key.split('/')
+    return known.size === 0 || (known.has(slug) && (known.get(slug)?.includes(step) ?? true))
+  }
+  return Object.keys(list)
+    .filter((key) => reviewOpen(list[key]) && list[key].due <= day && exists(key))
+    .sort((a, b) => (list[a].due + a < list[b].due + b ? -1 : 1))
+}
+
+/**
+ * Lessons that were finished with help before the list existed: nothing says which step it was, so
+ * each gives its last step once, where a lesson puts its ideas together.
+ */
+export function unlistedReviews(p: CourseProgress, course: GameCourse = registered): string[] {
+  const listed = new Set(Object.keys(p.reviews ?? {}).map((key) => key.slice(0, key.indexOf('/'))))
+  return course.lessons.map((lesson) => lesson.slug).filter((slug) => p.lessons[slug]?.completedAt && !isPerfect(p.lessons[slug]) && !listed.has(slug))
+}
+
+export const reviewCount = (p: CourseProgress, day = dayKey()): number => reviewsDue(p, day).length + unlistedReviews(p).length
+
+// --- The puzzle of the day -----------------------------------------------------------------------------
+
+/** Days in a row with the puzzle solved by the learner (the shown answer does not count), ending today or yesterday. */
+export function dailyStreak(daily: Record<string, DailyResult> = {}, today = dayKey()): number {
+  const solved = (day: string) => daily[day] !== undefined && daily[day].help !== 'answer'
+  let day = solved(today) ? today : shiftDay(today, -1)
+  let n = 0
+  for (; solved(day); day = shiftDay(day, -1)) n++
+  return n
+}
+
+const dailySolved = (p: CourseProgress): number => Object.values(p.daily ?? {}).filter((result) => result.help !== 'answer').length
+
 // --- Daily quests ------------------------------------------------------------------------------------------
 
 /** Lessons whose first completion happened on this day. */
@@ -313,7 +370,7 @@ export function claimQuests(p: CourseProgress, day = dayKey(), course: GameCours
 
 // --- Badges ------------------------------------------------------------------------------------------------
 
-export type BadgeIcon = 'steps' | 'cap' | 'flame' | 'bolt' | 'gem' | 'map' | 'rocket' | 'target' | 'calendar' | 'moon' | 'sun' | 'weekend' | 'crown'
+export type BadgeIcon = 'puzzle' | 'review' | 'steps' | 'cap' | 'flame' | 'bolt' | 'gem' | 'map' | 'rocket' | 'target' | 'calendar' | 'moon' | 'sun' | 'weekend' | 'crown'
 
 export interface Achievement {
   id: string
@@ -365,6 +422,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'big-day', title: 'Big day', icon: 'rocket', tiers: [10, 25, 50], describe: (n) => `Solve ${n} steps in one day.`, metric: (p) => Math.max(0, ...Object.values(p.activity ?? {})) },
   { id: 'quests', title: 'Quest hunter', icon: 'target', tiers: [1, 20, 60], describe: (n) => `Complete ${plural(n, 'daily quest')}.`, metric: (p) => Object.values(p.quests ?? {}).reduce((a, ids) => a + ids.length, 0) },
   { id: 'goals', title: 'Goal getter', icon: 'calendar', tiers: [3, 14, 50], describe: (n) => `Hit your daily goal on ${n} days.`, metric: (p) => Object.values(p.quests ?? {}).filter((ids) => ids.includes('goal')).length },
+  { id: 'daily', title: 'Puzzler', icon: 'puzzle', tiers: [1, 10, 50], describe: (n) => `Solve ${plural(n, 'daily puzzle')}.`, metric: dailySolved },
+  { id: 'reviews', title: 'It stuck', icon: 'review', tiers: [1, 10, 40], describe: (n) => `Learn ${plural(n, 'step')} for good in review.`, metric: (p) => Object.values(p.reviews ?? {}).filter((item) => !reviewOpen(item)).length },
   { id: 'night-owl', title: 'Night owl', icon: 'moon', tiers: [1], describe: () => 'Finish a lesson between 10 pm and 5 am.', metric: (p) => finishedAtHour(p, (h) => h >= 22 || h < 5) },
   { id: 'early-bird', title: 'Early bird', icon: 'sun', tiers: [1], describe: () => 'Finish a lesson between 5 and 8 am.', metric: (p) => finishedAtHour(p, (h) => h >= 5 && h < 8) },
   { id: 'weekend', title: 'Weekend warrior', icon: 'weekend', tiers: [1], describe: () => 'Practise on a Saturday and the Sunday after.', metric: weekendRuns },
